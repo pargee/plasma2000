@@ -57,6 +57,11 @@ cd plasma2000
 
 # Or include the classic docked bottom Win2000 taskbar layout + Firefox userChrome.css
 ./install.sh --apply-layout --firefox --restart-shell
+
+# Optional: also force native Plasma2000 KWin frames onto frameless Electron/CEF apps (Discord, Steam, Spotify, Slack)
+./install.sh --apply --native-frames --restart-shell
+# Or pick specific app window classes:
+./install.sh --apply --native-frames=discord,steam --restart-shell
 ```
 
 ### 3. Optional System-Wide SDDM & Plymouth Themes
@@ -97,6 +102,7 @@ This removes all user-local Plasma2000 files (including `~/.config/gtk-3.0/gtk.c
 | `--apply-layout` | Same as `--apply`, plus applies the classic docked Win2000 taskbar layout (`Start`, `Quick Launch`, `Task Manager`, `Sunken Tray + Clock`) |
 | `--restart-shell` | Cleanly restarts `plasma-plasmashell.service` so updated panel widgets, tray well, and icons reload immediately |
 | `--firefox` | Installs `userChrome.css` and enables native titlebars (`browser.tabs.inTitlebar = 0`) in detected Firefox profiles |
+| `--native-frames[=APPS]` | Adds KWin Window Rules (`~/.config/kwinrulesrc`) forcing native Plasma2000 frames on frameless Electron/CEF apps (default: `discord,steam,spotify,slack`; preserves existing user rules and removes cleanly on `--uninstall`) |
 | `--system` | Installs SDDM login theme (`/usr/share/sddm/themes/Plasma2000`) and Plymouth boot splash (`/usr/share/plymouth/themes/plasma2000`) *(requires `sudo`)* |
 | `--skip-build` | Installs from existing `dist/` without re-running `scripts/build.py` |
 | `--uninstall` | Cleanly removes all locally installed Plasma2000 files |
@@ -146,6 +152,7 @@ All colors and chrome metrics live in [`tokens/plasma2000-light.json`](tokens/pl
 Standalone Plasma 6 widgets and utilities built to match the Plasma2000 aesthetic:
 
 - **[plasma2000-ai-quota](https://github.com/pargee/plasma2000-ai-quota)** — Windows 2000 System Monitor-styled desktop & taskbar widget tracking ongoing **Antigravity (`agy`)**, **Codex (`codex`)**, and **Claude Code (`claude`)** usage limits, pace ratios, burn rates, and ETAs.
+- **[plasma2000-winamp](https://github.com/pargee/plasma2000-winamp)** — Classic Winamp 2.95 desktop & taskbar WindowShade widget with native **MPRIS2** controls (built for **[Sidra](https://github.com/wimpysworld/sidra)** Apple Music, Firefox, Spotify, VLC), live 19-band **PipeWire FFT spectrum analyzer**, Playlist queue (`PL`), and Apple Music Media Library (`ML`) with Album Cover Grid.
 
 ## Support
 

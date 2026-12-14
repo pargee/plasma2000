@@ -14,6 +14,8 @@ DO_APPLY=false
 DO_APPLY_LAYOUT=false
 DO_RESTART_SHELL=false
 DO_FIREFOX=false
+DO_NATIVE_FRAMES=false
+NATIVE_FRAME_APPS="discord,steam,spotify,slack"
 DO_SYSTEM=false
 DO_UNINSTALL=false
 SKIP_BUILD=false
@@ -23,16 +25,18 @@ usage() {
 Usage: ./install.sh [options]
 
 Options:
-  --apply          Install and apply Plasma2000 colors, Plasma style, icons, Aurorae,
-                   Start menu, Quick Launch, Alt+Tab switcher, Splash Screen, Sound Theme,
-                   Kvantum, GTK 3/4, and Win2000 Slate Blue wallpaper
-  --apply-layout   Same as --apply, plus applies the classic docked Win2000 taskbar layout
-  --restart-shell  Restart plasmashell after applying so cached panel widgets/icons reload
-  --firefox        Also install Firefox userChrome.css into detected Firefox profile(s)
-  --system         Install system-wide SDDM login theme & Plymouth boot splash (requires sudo)
-  --skip-build     Install from existing dist/ without re-running scripts/build.py
-  --uninstall      Remove all locally installed Plasma2000 (and legacy Plasma98) files
-  -h, --help       Show this help message
+  --apply                  Install and apply Plasma2000 colors, Plasma style, icons, Aurorae,
+                           Start menu, Quick Launch, Alt+Tab switcher, Splash Screen, Sound Theme,
+                           Kvantum, GTK 3/4, and Win2000 Slate Blue wallpaper
+  --apply-layout           Same as --apply, plus applies the classic docked Win2000 taskbar layout
+  --restart-shell          Restart plasmashell after applying so cached panel widgets/icons reload
+  --firefox                Also install Firefox userChrome.css into detected Firefox profile(s)
+  --native-frames[=APPS]   Add KWin Window Rules forcing native Plasma2000 frames on frameless
+                           Electron/CEF apps (default: discord,steam,spotify,slack)
+  --system                 Install system-wide SDDM login theme & Plymouth boot splash (requires sudo)
+  --skip-build             Install from existing dist/ without re-running scripts/build.py
+  --uninstall              Remove all locally installed Plasma2000 (and legacy Plasma98) files
+  -h, --help               Show this help message
 EOF
 }
 
@@ -53,6 +57,19 @@ while [[ $# -gt 0 ]]; do
             ;;
         --firefox)
             DO_FIREFOX=true
+            shift
+            ;;
+        --native-frames)
+            DO_NATIVE_FRAMES=true
+            shift
+            ;;
+        --native-frames=*)
+            DO_NATIVE_FRAMES=true
+            NATIVE_FRAME_APPS="${1#*=}"
+            if [[ -z "$NATIVE_FRAME_APPS" ]]; then
+                echo "Error: --native-frames= requires a comma-separated list of app classes (e.g. discord,steam)." >&2
+                exit 1
+            fi
             shift
             ;;
         --system)
@@ -106,6 +123,188 @@ cleanup_legacy_plasma98() {
     rm -rf "$HOME/.vscode-oss/extensions/plasma98-theme"
 }
 
+manage_kwin_native_frames() {
+    local mode="$1"
+    local apps_csv="${2:-}"
+    local rules_file="$CONFIG_HOME/kwinrulesrc"
+
+    local kwin_ver=""
+    if command -v kwin_wayland >/dev/null 2>&1; then
+        kwin_ver="$(kwin_wayland --version 2>/dev/null | awk '{print $2}' || true)"
+    elif command -v kwin_x11 >/dev/null 2>&1; then
+        kwin_ver="$(kwin_x11 --version 2>/dev/null | awk '{print $2}' || true)"
+    fi
+
+    python3 - "$rules_file" "$mode" "$apps_csv" "$kwin_ver" <<'PY'
+import re
+import sys
+import uuid
+from pathlib import Path
+
+rules_path = Path(sys.argv[1])
+mode = sys.argv[2]
+apps_csv = sys.argv[3]
+kwin_ver = sys.argv[4]
+
+def parse_ini(text: str):
+    sections: list[tuple[str | None, list[str]]] = []
+    cur_hdr: str | None = None
+    cur_lines: list[str] = []
+    for raw in text.splitlines():
+        m = re.match(r"^\[([^\]]+)\]\s*$", raw)
+        if m:
+            sections.append((cur_hdr, cur_lines))
+            cur_hdr = m.group(1)
+            cur_lines = []
+        else:
+            cur_lines.append(raw)
+    sections.append((cur_hdr, cur_lines))
+    return sections
+
+def get_kv(lines: list[str], key: str) -> str | None:
+    prefix = f"{key}="
+    for ln in lines:
+        if ln.startswith(prefix):
+            return ln[len(prefix):]
+    return None
+
+def is_modern_kwin(ver: str, general_lines: list[str]) -> bool:
+    if get_kv(general_lines, "Order") is not None:
+        return True
+    if get_kv(general_lines, "rules") is not None or get_kv(general_lines, "count") is not None:
+        return False
+    m = re.match(r"^(\d+)\.(\d+)", ver.strip())
+    if m:
+        major, minor = int(m.group(1)), int(m.group(2))
+        return (major, minor) >= (6, 6)
+    return True
+
+def is_managed_section(hdr: str | None, lines: list[str]) -> bool:
+    if not hdr or hdr == "General":
+        return False
+    desc = get_kv(lines, "Description") or ""
+    return desc.startswith("Plasma2000: ") and desc.endswith(" Native Frame")
+
+if not rules_path.exists():
+    if mode == "remove":
+        sys.exit(0)
+    raw_text = ""
+else:
+    raw_text = rules_path.read_text(encoding="utf-8")
+
+sections = parse_ini(raw_text)
+general_lines: list[str] = []
+other_sections: list[tuple[str | None, list[str]]] = []
+removed_ids: set[str] = set()
+
+for hdr, lines in sections:
+    if hdr == "General":
+        general_lines = lines
+    elif is_managed_section(hdr, lines):
+        assert hdr is not None
+        removed_ids.add(hdr)
+    else:
+        other_sections.append((hdr, lines))
+
+modern = is_modern_kwin(kwin_ver, general_lines)
+
+existing_order_raw = get_kv(general_lines, "Order") if modern else get_kv(general_lines, "rules")
+if existing_order_raw is None:
+    existing_order_raw = get_kv(general_lines, "Order") or get_kv(general_lines, "rules") or ""
+
+order_ids = [x.strip() for x in existing_order_raw.split(",") if x.strip() and x.strip() not in removed_ids]
+
+added_apps: list[str] = []
+new_rule_sections: list[tuple[str, list[str]]] = []
+
+if mode == "apply":
+    seen: set[str] = set()
+    for raw_app in apps_csv.split(","):
+        app = raw_app.strip()
+        if not app:
+            continue
+        key = app.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        rule_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"plasma2000.kwin.native-frame.{key}"))
+        label = app[0].upper() + app[1:] if app.islower() else app
+        rule_lines = [
+            f"Description=Plasma2000: {label} Native Frame",
+        ]
+        if modern:
+            rule_lines.extend([
+                "decorationpolicy=server",
+                "decorationpolicyrule=2",
+            ])
+        else:
+            rule_lines.extend([
+                "noborder=false",
+                "noborderrule=2",
+            ])
+        rule_lines.extend([
+            "types=1",
+            f"wmclass={app}",
+            "wmclasscomplete=false",
+            "wmclassmatch=1",
+            "",
+        ])
+        new_rule_sections.append((rule_id, rule_lines))
+        if rule_id not in order_ids:
+            order_ids.append(rule_id)
+        added_apps.append(app)
+
+# Rebuild [General] preserving any unrelated keys
+clean_general = [
+    ln for ln in general_lines
+    if ln.strip() and not ln.startswith(("Order=", "rules=", "count="))
+]
+if order_ids:
+    if modern:
+        clean_general.append(f"Order={','.join(order_ids)}")
+    else:
+        clean_general.append(f"count={len(order_ids)}")
+        clean_general.append(f"rules={','.join(order_ids)}")
+
+out_blocks: list[str] = []
+for hdr, lines in other_sections:
+    trimmed = "\n".join(lines).strip()
+    if hdr is None:
+        if trimmed:
+            out_blocks.append(trimmed)
+    else:
+        out_blocks.append(f"[{hdr}]\n{trimmed}" if trimmed else f"[{hdr}]")
+
+for hdr, lines in new_rule_sections:
+    trimmed = "\n".join(lines).strip()
+    out_blocks.append(f"[{hdr}]\n{trimmed}")
+
+if clean_general:
+    out_blocks.append("[General]\n" + "\n".join(clean_general))
+
+if not out_blocks and mode == "remove":
+    if rules_path.exists():
+        rules_path.unlink()
+    if removed_ids:
+        print(f"  [ok] Removed {len(removed_ids)} Plasma2000 KWin native-frame rule(s)")
+    sys.exit(0)
+
+rules_path.parent.mkdir(parents=True, exist_ok=True)
+rules_path.write_text("\n\n".join(out_blocks).rstrip("\n") + "\n", encoding="utf-8")
+
+if mode == "apply":
+    print(f"  [ok] Configured KWin native-frame rules for: {', '.join(added_apps)}")
+elif removed_ids:
+    print(f"  [ok] Removed {len(removed_ids)} Plasma2000 KWin native-frame rule(s)")
+PY
+
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+    elif command -v qdbus >/dev/null 2>&1; then
+        qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+    fi
+}
+
 if [[ "$DO_UNINSTALL" == true ]]; then
     echo "Removing Plasma2000 (and legacy Plasma98) from $LOCAL_SHARE and $CONFIG_HOME ..."
     cleanup_legacy_plasma98
@@ -139,6 +338,7 @@ if [[ "$DO_UNINSTALL" == true ]]; then
     rm -rf "$HOME/.antigravity-ide/extensions/plasma2000-theme"
     rm -rf "$HOME/.vscode/extensions/plasma2000-theme"
     rm -rf "$HOME/.vscode-oss/extensions/plasma2000-theme"
+    manage_kwin_native_frames remove
     echo "Uninstalled Plasma2000 cleanly."
     exit 0
 fi
@@ -358,6 +558,11 @@ FFEOF
     if [[ "$ff_installed" == false ]]; then
         echo "  [info] No default Firefox profile found automatically. Copy dist/apps/firefox/userChrome.css into <profile>/chrome/."
     fi
+fi
+
+# Optional KWin Window Rules forcing native Plasma2000 frames on CSD Electron/CEF apps
+if [[ "$DO_NATIVE_FRAMES" == true ]]; then
+    manage_kwin_native_frames apply "$NATIVE_FRAME_APPS"
 fi
 
 # Crisp Arial/Tahoma-metric UI font (Liberation Sans Regular 9pt / Bold 9pt titlebars)
