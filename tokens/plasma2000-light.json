@@ -1,0 +1,80 @@
+{
+  "meta": {
+    "id": "Plasma2000",
+    "displayName": "Plasma2000",
+    "lookAndFeelId": "org.plasma2000.desktop",
+    "description": "Authentic Windows 2000 Professional aesthetic with modern KDE Plasma 6 developer ergonomics",
+    "version": "0.2.0",
+    "variant": "light",
+    "author": "Plasma2000 Contributors",
+    "license": "GPL-3.0-or-later"
+  },
+  "colors": {
+    "face": "#D4D0C8",
+    "faceAlt": "#DCD8D0",
+    "faceHover": "#E2DFD8",
+    "facePressed": "#C2BEB6",
+    "bevelHighlight": "#FFFFFF",
+    "bevelLight": "#ECE9E2",
+    "bevelShadow": "#808080",
+    "bevelDark": "#404040",
+
+    "viewBg": "#FFFFFF",
+    "viewAlt": "#F4F3EF",
+    "text": "#000000",
+    "textMuted": "#595750",
+    "textDisabled": "#808080",
+
+    "titleActiveStart": "#0A246A",
+    "titleActiveEnd": "#A6CAF0",
+    "titleActiveText": "#FFFFFF",
+    "titleInactiveStart": "#808080",
+    "titleInactiveEnd": "#C0C0C0",
+    "titleInactiveText": "#D4D0C8",
+
+    "selectionBg": "#0A246A",
+    "selectionAlt": "#3A6EA5",
+    "selectionText": "#FFFFFF",
+    "selectionInactiveBg": "#3A6EA5",
+    "selectionInactiveBorder": "#0A246A",
+    "selectionTextInactive": "#FFFFFF",
+
+    "focus": "#0A246A",
+    "hover": "#3A6EA5",
+    "hoverBg": "#DCE7F5",
+    "hoverBorder": "#3A6EA5",
+
+    "tooltipBg": "#FFFFE1",
+    "tooltipAlt": "#FFF8C8",
+    "tooltipText": "#000000",
+    "tooltipBorder": "#000000",
+
+    "desktopBlue": "#3A6EA5",
+    "desktopBlueDark": "#274F7A",
+    "desktopBlueLight": "#5288C0",
+
+    "positive": "#007A00",
+    "negative": "#B80000",
+    "neutral": "#995C00",
+    "link": "#0000CC",
+    "visited": "#551A8B",
+
+    "complementaryBg": "#0A246A",
+    "complementaryAlt": "#3A6EA5",
+    "complementaryText": "#FFFFFF",
+    "complementaryMuted": "#D4D0C8",
+
+    "ditherLight": "#FFFFFF",
+    "ditherDark": "#D4D0C8"
+  },
+  "metrics": {
+    "bevelWidth": 2,
+    "cornerRadius": 0,
+    "windowBorder": 4,
+    "titlebarHeight": 24,
+    "titleButtonWidth": 20,
+    "titleButtonHeight": 18,
+    "titleButtonSpacing": 2,
+    "panelHeight": 32
+  }
+}

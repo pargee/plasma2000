@@ -1,0 +1,473 @@
+"""Generate the authentic Windows 2000 Professional "Unlock Computer" KDE Lock Screen
+inside the Plasma2000 Look & Feel package (contents/lockscreen/LockScreen.qml).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from common import DIST_DIR, ensure_dir, write_text
+
+
+def generate_lockscreen(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
+    meta = tokens["meta"]
+    c = tokens["colors"]
+    lnf_id = meta["lookAndFeelId"]
+    ls_dir = ensure_dir(out_root / "plasma" / "look-and-feel" / lnf_id / "contents" / "lockscreen")
+
+    lockscreen_qml = f"""import QtQuick
+import QtQuick.Layouts
+import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
+import org.kde.plasma.private.sessions
+
+Rectangle {{
+    id: root
+    color: "{c["desktopBlue"]}"
+
+    // Magical properties expected by kscreenlocker_greet
+    property bool debug: false
+    property bool viewVisible: true
+    property string notification: ""
+    property string pendingPassword: ""
+    property bool unlocking: false
+
+    signal clearPassword()
+    signal notificationRepeated()
+
+    implicitWidth: 1280
+    implicitHeight: 720
+
+    readonly property color cFace: "{c["face"]}"
+    readonly property color cFaceHover: "{c["faceHover"]}"
+    readonly property color cFacePressed: "{c["facePressed"]}"
+    readonly property color cHighlight: "{c["bevelHighlight"]}"
+    readonly property color cLight: "{c["bevelLight"]}"
+    readonly property color cShadow: "{c["bevelShadow"]}"
+    readonly property color cDark: "{c["bevelDark"]}"
+    readonly property color cNavy: "{c["selectionBg"]}"
+    readonly property color cTitleEnd: "{c["titleActiveEnd"]}"
+    readonly property color cViewBg: "{c["viewBg"]}"
+    readonly property color cText: "{c["text"]}"
+
+    SessionManagement {{ id: sessionManagement }}
+
+    KeyboardIndicator.KeyState {{
+        id: capsLockState
+        key: Qt.Key_CapsLock
+    }}
+
+    function submitPassword() {{
+        if (root.unlocking) return;
+        root.notification = "";
+        var pwd = passwordField.text;
+        if (typeof authenticator === "undefined" || !authenticator) {{
+            root.notification = "Preview mode: enter password to test.";
+            return;
+        }}
+        if (authenticator.pamTimeout) {{
+            root.pendingPassword = pwd;
+            root.unlocking = true;
+        }} else {{
+            root.unlocking = true;
+            authenticator.respond(pwd);
+        }}
+    }}
+
+    Connections {{
+        target: (typeof authenticator !== "undefined") ? authenticator : null
+        ignoreUnknownSignals: true
+
+        function onFailed(kind) {{
+            if (kind !== undefined && kind !== 0) return;
+            root.unlocking = false;
+            root.pendingPassword = "";
+            root.notification = "The system could not unlock the computer. Make sure your password is correct.";
+            passwordField.text = "";
+            passwordField.forceActiveFocus();
+            authenticator.startAuthenticating();
+        }}
+
+        function onSucceeded() {{
+            authenticator.stopAuthenticating();
+            Qt.quit();
+        }}
+
+        function onPamTimeoutChanged() {{
+            if (!authenticator.pamTimeout && root.pendingPassword.length > 0) {{
+                var pwd = root.pendingPassword;
+                root.pendingPassword = "";
+                authenticator.respond(pwd);
+            }}
+        }}
+
+        function onErrorMessageChanged() {{
+            if (authenticator.errorMessage) {{
+                root.notification = authenticator.errorMessage;
+                root.unlocking = false;
+            }}
+        }}
+
+        function onInfoMessageChanged() {{
+            if (authenticator.infoMessage) {{
+                root.notification = authenticator.infoMessage;
+            }}
+        }}
+
+        function onPromptForSecretChanged() {{
+            root.unlocking = false;
+            passwordField.forceActiveFocus();
+        }}
+    }}
+
+    Connections {{
+        target: sessionManagement
+        function onAboutToSuspend() {{
+            passwordField.text = "";
+            root.notification = "";
+            root.unlocking = false;
+        }}
+    }}
+
+    Timer {{
+        interval: 1000
+        running: (typeof authenticator !== "undefined") && authenticator && !authenticator.unlocked
+        repeat: true
+        onTriggered: authenticator.startAuthenticating()
+    }}
+
+    Component.onCompleted: {{
+        if (typeof authenticator !== "undefined" && authenticator) {{
+            authenticator.startAuthenticating();
+        }}
+        passwordField.forceActiveFocus();
+    }}
+
+    // Click anywhere to refocus password field
+    MouseArea {{
+        anchors.fill: parent
+        onPressed: passwordField.forceActiveFocus()
+    }}
+
+    // Subtle classic clock in bottom-right corner
+    Text {{
+        id: cornerClock
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: 18
+        anchors.bottomMargin: 14
+        color: "#D6E6F7"
+        font.family: "Liberation Sans"
+        font.pixelSize: 13
+        text: Qt.formatDateTime(new Date(), "ddd MMM d, h:mm AP")
+        Timer {{
+            interval: 15000
+            running: true
+            repeat: true
+            onTriggered: cornerClock.text = Qt.formatDateTime(new Date(), "ddd MMM d, h:mm AP")
+        }}
+    }}
+
+    // Centered authentic Windows 2000 "Unlock Computer" dialog
+    Item {{
+        id: dlg
+        readonly property real uiScale: Math.max(1.0, Math.min(parent.width / 1600.0, parent.height / 950.0))
+        width: 454
+        height: 312
+        scale: uiScale
+        anchors.centerIn: parent
+
+        Rectangle {{ anchors.fill: parent; color: root.cFace }}
+        // 2px raised outer Win2000 dialog bevel
+        Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cLight }}
+        Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 1; color: root.cLight }}
+        Rectangle {{ anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cDark }}
+        Rectangle {{ anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1; color: root.cDark }}
+        Rectangle {{ x: 1; y: 1; width: parent.width - 2; height: 1; color: root.cHighlight }}
+        Rectangle {{ x: 1; y: 1; width: 1; height: parent.height - 2; color: root.cHighlight }}
+        Rectangle {{ x: 1; y: parent.height - 2; width: parent.width - 2; height: 1; color: root.cShadow }}
+        Rectangle {{ x: parent.width - 2; y: 1; width: 1; height: parent.height - 2; color: root.cShadow }}
+
+        // Active Win2000 horizontal gradient titlebar (#0A246A -> #A6CAF0)
+        Rectangle {{
+            id: titleBar
+            x: 3; y: 3
+            width: parent.width - 6
+            height: 22
+            gradient: Gradient {{
+                orientation: Gradient.Horizontal
+                GradientStop {{ position: 0.0; color: root.cNavy }}
+                GradientStop {{ position: 1.0; color: root.cTitleEnd }}
+            }}
+            Text {{
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 6
+                text: "Unlock Computer"
+                color: "#FFFFFF"
+                font.family: "Liberation Sans"
+                font.pixelSize: 12
+                font.bold: true
+            }}
+        }}
+
+        // Iconic Win2000 Workstation Banner Strip
+        Rectangle {{
+            id: banner
+            x: 3; y: 26
+            width: parent.width - 6
+            height: 76
+            gradient: Gradient {{
+                orientation: Gradient.Horizontal
+                GradientStop {{ position: 0.0; color: "#FFFFFF" }}
+                GradientStop {{ position: 0.62; color: "#E6EFF8" }}
+                GradientStop {{ position: 1.0; color: "#C6DAF2" }}
+            }}
+
+            Row {{
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 20
+                spacing: 14
+
+                // Crisp 4-pane waving workstation emblem
+                Canvas {{
+                    width: 48
+                    height: 40
+                    anchors.verticalCenter: parent.verticalCenter
+                    onPaint: {{
+                        var ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        var trail = [
+                            [1, 9, "#000000"], [6, 9, "#000000"], [11, 8, "#000000"],
+                            [1, 15, "#E52B1E"], [6, 15, "#E52B1E"], [11, 14, "#E52B1E"],
+                            [1, 22, "#1C74E4"], [6, 22, "#1C74E4"], [11, 21, "#1C74E4"],
+                            [1, 28, "#000000"], [6, 28, "#000000"], [11, 27, "#000000"],
+                        ];
+                        for (var i = 0; i < trail.length; i++) {{
+                            ctx.fillStyle = trail[i][2];
+                            ctx.fillRect(trail[i][0], trail[i][1], 4, 4);
+                        }}
+                        ctx.fillStyle = "#000000";
+                        ctx.fillRect(17, 4, 29, 31);
+                        ctx.fillStyle = "#FF1818"; ctx.fillRect(20, 7, 10, 11);
+                        ctx.fillStyle = "#00D400"; ctx.fillRect(33, 6, 10, 11);
+                        ctx.fillStyle = "#0058FF"; ctx.fillRect(20, 21, 10, 11);
+                        ctx.fillStyle = "#FFE000"; ctx.fillRect(33, 20, 10, 11);
+                    }}
+                }}
+
+                Column {{
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Row {{
+                        spacing: 5
+                        Text {{ text: "Plasma"; color: "#000000"; font.family: "Liberation Sans"; font.pixelSize: 25; font.bold: true }}
+                        Text {{ text: "2000"; color: root.cNavy; font.family: "Liberation Sans"; font.pixelSize: 25; font.bold: true }}
+                    }}
+                    Text {{
+                        text: "P R O F E S S I O N A L   W O R K S T A T I O N"
+                        color: "#3A6EA5"
+                        font.family: "Liberation Sans"
+                        font.pixelSize: 9
+                        font.bold: true
+                    }}
+                }}
+            }}
+        }}
+
+        // Crisp 4px blue gradient accent bar under banner
+        Rectangle {{
+            x: 3; y: 102
+            width: parent.width - 6
+            height: 4
+            gradient: Gradient {{
+                orientation: Gradient.Horizontal
+                GradientStop {{ position: 0.0; color: root.cNavy }}
+                GradientStop {{ position: 1.0; color: root.cTitleEnd }}
+            }}
+        }}
+
+        // Golden Win2000 padlock icon + status message
+        Row {{
+            x: 18; y: 118
+            width: parent.width - 36
+            spacing: 12
+
+            // Crisp 32x32 pixel-art golden padlock
+            Canvas {{
+                width: 32; height: 32
+                anchors.verticalCenter: parent.verticalCenter
+                onPaint: {{
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, 32, 32);
+                    // Steel shackle
+                    ctx.fillStyle = "#404040";
+                    ctx.fillRect(10, 3, 12, 3);
+                    ctx.fillRect(8, 6, 4, 10);
+                    ctx.fillRect(20, 6, 4, 10);
+                    ctx.fillStyle = "#D4D0C8";
+                    ctx.fillRect(10, 6, 2, 8);
+                    ctx.fillStyle = "#FFFFFF";
+                    ctx.fillRect(11, 4, 10, 2);
+                    // Brass body
+                    ctx.fillStyle = "#404040"; ctx.fillRect(5, 14, 22, 16);
+                    ctx.fillStyle = "#F0C848"; ctx.fillRect(7, 16, 18, 12);
+                    ctx.fillStyle = "#FFF4A8"; ctx.fillRect(7, 16, 18, 2); ctx.fillRect(7, 16, 2, 12);
+                    ctx.fillStyle = "#B08018"; ctx.fillRect(23, 16, 2, 12); ctx.fillRect(7, 26, 18, 2);
+                    // Keyhole
+                    ctx.fillStyle = "#000000"; ctx.fillRect(14, 19, 4, 4); ctx.fillRect(15, 22, 2, 4);
+                }}
+            }}
+
+            Text {{
+                width: parent.width - 44
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.WordWrap
+                text: "This computer is in use and has been locked.\\nOnly " + ((typeof kscreenlocker_userName !== "undefined" && kscreenlocker_userName) ? kscreenlocker_userName : "the current user") + " can unlock this computer."
+                color: root.cText
+                font.family: "Liberation Sans"
+                font.pixelSize: 12
+                lineHeight: 1.25
+            }}
+        }}
+
+        // User name & Password form fields
+        GridLayout {{
+            x: 18; y: 164
+            width: parent.width - 36
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 8
+
+            Text {{ text: "User name:"; color: root.cText; font.family: "Liberation Sans"; font.pixelSize: 12 }}
+            Item {{
+                Layout.fillWidth: true; Layout.preferredHeight: 24
+                Rectangle {{ anchors.fill: parent; color: "#ECE9E2" }}
+                Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cShadow }}
+                Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 1; color: root.cShadow }}
+                Rectangle {{ x: 1; y: 1; width: parent.width - 2; height: 1; color: root.cDark }}
+                Rectangle {{ x: 1; y: 1; width: 1; height: parent.height - 2; color: root.cDark }}
+                Rectangle {{ anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cHighlight }}
+                Rectangle {{ anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1; color: root.cHighlight }}
+                Text {{
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left; anchors.leftMargin: 6
+                    text: (typeof kscreenlocker_userName !== "undefined" && kscreenlocker_userName) ? kscreenlocker_userName : "user"
+                    color: "#404040"
+                    font.family: "Liberation Sans"; font.pixelSize: 12
+                }}
+            }}
+
+            Text {{ text: "Password:"; color: root.cText; font.family: "Liberation Sans"; font.pixelSize: 12 }}
+            Item {{
+                Layout.fillWidth: true; Layout.preferredHeight: 24
+                Rectangle {{ anchors.fill: parent; color: root.cViewBg }}
+                Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cShadow }}
+                Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 1; color: root.cShadow }}
+                Rectangle {{ x: 1; y: 1; width: parent.width - 2; height: 1; color: root.cDark }}
+                Rectangle {{ x: 1; y: 1; width: 1; height: parent.height - 2; color: root.cDark }}
+                Rectangle {{ anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: root.cHighlight }}
+                Rectangle {{ anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1; color: root.cHighlight }}
+                TextInput {{
+                    id: passwordField
+                    anchors.fill: parent
+                    anchors.leftMargin: 6; anchors.rightMargin: 6
+                    verticalAlignment: TextInput.AlignVCenter
+                    echoMode: TextInput.Password
+                    color: root.cText
+                    selectionColor: root.cNavy
+                    selectedTextColor: "#FFFFFF"
+                    font.family: "Liberation Sans"; font.pixelSize: 12
+                    focus: true
+                    enabled: !root.unlocking
+                    onAccepted: root.submitPassword()
+                    Keys.onEscapePressed: {{
+                        text = "";
+                        root.notification = "";
+                    }}
+                }}
+            }}
+        }}
+
+        // Caps Lock / Authentication Status Message
+        Text {{
+            x: 18; y: 224
+            width: parent.width - 36
+            wrapMode: Text.WordWrap
+            color: root.notification.length > 0 ? "#A80000" : "#804000"
+            font.family: "Liberation Sans"; font.pixelSize: 11
+            text: {{
+                var msgs = [];
+                if (capsLockState.locked) msgs.push("Caps Lock is on.");
+                if (root.notification.length > 0) msgs.push(root.notification);
+                return msgs.join(" ");
+            }}
+        }}
+
+        // Etched separator above action buttons
+        Rectangle {{ x: 12; y: 260; width: parent.width - 24; height: 1; color: root.cShadow }}
+        Rectangle {{ x: 12; y: 261; width: parent.width - 24; height: 1; color: root.cHighlight }}
+
+        // Classic Win2000 action buttons (OK default + Cancel + Sleep)
+        Row {{
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 16
+            anchors.bottomMargin: 14
+            spacing: 8
+
+            Repeater {{
+                model: [
+                    {{ label: "OK", action: "unlock", isDefault: true }},
+                    {{ label: "Cancel", action: "clear", isDefault: false }},
+                    {{ label: "Sleep", action: "sleep", isDefault: false }}
+                ]
+                delegate: Item {{
+                    width: 82; height: 26
+                    Rectangle {{
+                        anchors.fill: parent
+                        color: btnMa.pressed ? root.cFacePressed : (btnMa.containsMouse ? root.cFaceHover : root.cFace)
+                        border.width: modelData.isDefault ? 1 : 0
+                        border.color: "#000000"
+                    }}
+                    property int inset: modelData.isDefault ? 1 : 0
+                    Rectangle {{ x: parent.inset; y: parent.inset; width: parent.width - 2 * parent.inset; height: 1; color: btnMa.pressed ? root.cDark : root.cHighlight }}
+                    Rectangle {{ x: parent.inset; y: parent.inset; width: 1; height: parent.height - 2 * parent.inset; color: btnMa.pressed ? root.cDark : root.cHighlight }}
+                    Rectangle {{ x: parent.inset; y: parent.height - 1 - parent.inset; width: parent.width - 2 * parent.inset; height: 1; color: btnMa.pressed ? root.cHighlight : root.cDark }}
+                    Rectangle {{ x: parent.width - 1 - parent.inset; y: parent.inset; width: 1; height: parent.height - 2 * parent.inset; color: btnMa.pressed ? root.cHighlight : root.cDark }}
+                    Rectangle {{ x: parent.inset + 1; y: parent.inset + 1; width: parent.width - 2 * parent.inset - 2; height: 1; color: btnMa.pressed ? root.cShadow : root.cLight }}
+                    Rectangle {{ x: parent.inset + 1; y: parent.inset + 1; width: 1; height: parent.height - 2 * parent.inset - 2; color: btnMa.pressed ? root.cShadow : root.cLight }}
+                    Rectangle {{ x: parent.inset + 1; y: parent.height - 2 - parent.inset; width: parent.width - 2 * parent.inset - 2; height: 1; color: btnMa.pressed ? root.cLight : root.cShadow }}
+                    Rectangle {{ x: parent.width - 2 - parent.inset; y: parent.inset + 1; width: 1; height: parent.height - 2 * parent.inset - 2; color: btnMa.pressed ? root.cLight : root.cShadow }}
+                    Text {{
+                        anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: btnMa.pressed ? 1 : 0
+                        anchors.verticalCenterOffset: btnMa.pressed ? 1 : 0
+                        text: modelData.label
+                        color: root.cText
+                        font.family: "Liberation Sans"; font.pixelSize: 12
+                    }}
+                    MouseArea {{
+                        id: btnMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {{
+                            if (modelData.action === "unlock") root.submitPassword();
+                            else if (modelData.action === "clear") {{
+                                passwordField.text = "";
+                                root.notification = "";
+                                passwordField.forceActiveFocus();
+                            }} else if (modelData.action === "sleep" && sessionManagement.canSuspend) {{
+                                sessionManagement.suspend();
+                            }}
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}
+"""
+    write_text(ls_dir / "LockScreen.qml", lockscreen_qml)
+    return ls_dir
