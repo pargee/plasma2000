@@ -15,12 +15,14 @@ A pixel-accurate, token-driven **Windows 2000 Professional** theme suite for **K
   - Opaque 16×16 raised 3D scrollbar arrow buttons + tiled 2×2 checkerboard dither tracks, pointed-pentagon sliders, 3-diagonal-dot resize grips, iconless dialog pushbuttons (`Yes`/`No`/`Cancel`), and 2px sunken viewport bevels for Dolphin and Konsole.
   - Squared Windows 2000 property-sheet tabs, sunken URL bar, and beveled popups for **Firefox 130+**.
 - **Workstation Immersion Pack:**
-  - KWin Alt+Tab `tabbox` (`kwin/tabbox/plasma2000`), QML Boot Splash (`Splash.qml`), Win2000 "Unlock Computer" Lock Screen QML, synthesized stereo workstation XDG sound theme (`.oga` via `ffmpeg` or `.wav` fallback), crisp Win2000 cursor set, plus optional **SDDM** login & **Plymouth** boot themes.
+  - KWin Alt+Tab `tabbox` (`kwin/tabbox/plasma2000`), QML Boot Splash (`Splash.qml`), Win2000 **Unlock Computer** Lock Screen (`LockScreen.qml`), Win2000 **Shut Down / Log Off** Logout Screen (`Logout.qml` + Plasma 6.6+ shell override), synthesized stereo workstation XDG sound theme (`.oga` via `ffmpeg` or `.wav` fallback), crisp Win2000 cursor set, plus optional **SDDM** login & **Plymouth** boot themes.
 - **Modern Developer Palettes Inside Classic Chrome:**
   - `Plasma2000-NT`, `Plasma2000-Paper`, and `Plasma2000-CMD` palettes for **Ghostty**, **Konsole**, and **Alacritty**, plus `Plasma2000 Slate Night` & `Plasma2000 Classic` themes for **VS Code / Antigravity IDE**.
 - **100% Deterministic Build Pipeline:** Every SVG, color scheme, widget, sound file, cursor, and 4K wallpaper is generated cleanly from [`tokens/plasma2000-light.json`](tokens/plasma2000-light.json) via `scripts/build.py`.
 
 ![Start Menu, Sunken System Tray, Volume OSD & Notification](screenshots/start-menu-and-tray.png)
+
+![Log On (SDDM), Unlock Computer, Shut Down & Log Off Windows 2000 Dialogs](screenshots/session-screens.png)
 
 ![Unlock Computer Dialog & Firefox Windows 2000 Chrome](screenshots/lock-and-firefox.png)
 
@@ -44,7 +46,7 @@ sudo apt install qt6-style-kvantum fonts-liberation python3-pil python3-numpy ff
 ```
 
 > **Optional (recommended for complete Win2000 folder & system icons):**
-> `Plasma2000` layers its custom Win2000 icon overrides over [`ClassicOS2000`](https://store.kde.org/) and [`Redmond97`](https://github.com/matthewmx86/Redmond97) (`WinClassic_icons`) if installed in `~/.local/share/icons/`, and gracefully falls back to Breeze/Adwaita + built-in icons if they are absent.
+> `Plasma2000` automatically pulls authentic multi-size classic icons from [`ClassicOS2000`](https://store.kde.org/), [`Redmond97`](https://github.com/matthewmx86/Redmond97) (`WinClassic_icons`), and [`SE98`](https://github.com/grassmunk/Chicago95) if installed in `~/.local/share/icons/`, and gracefully falls back to built-in SVGs + Breeze/Adwaita when absent.
 
 ### 2. Build, Install & Apply
 
@@ -135,6 +137,7 @@ scripts/
   gen_tabbox.py              # Classic KWin Alt+Tab icon switcher
   gen_splash.py              # QML Workstation Boot Splash
   gen_lockscreen.py          # QML "Unlock Computer" Lock Screen dialog
+  gen_logout.py              # QML "Shut Down" & compact "Log Off" Logout Screen dialogs
   gen_sounds.py              # Synthesized stereo workstation sound pack (.oga via ffmpeg / .wav fallback)
   gen_boot_login.py          # SDDM Login Theme + Plymouth Boot Splash
   gen_lookandfeel.py         # Plasma 6 Global Theme & layout bundle
