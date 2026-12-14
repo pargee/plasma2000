@@ -638,12 +638,85 @@ def _svg_fallback_folder() -> str:
     return svg_doc(32, 32, "\n".join(lines))
 
 
+ICON_SEARCH_ROOTS = [
+    Path.home() / ".local/share/icons",
+    Path("/usr/share/icons"),
+]
+
+SIZES = [16, 22, 24, 32, 48, 64]
+
+
+def _find_real_icon_by_size(
+    candidates: list[tuple[str, str, str]],
+) -> dict[int, Path]:
+    """Locate authentic classic pixel icons across installed Win98/2000 icon themes.
+
+    `candidates` is an ordered list of `(theme_name, subdir, icon_stem)` tuples.
+    Returns a map of `{size: Path}` from the first candidate theme that provides the icon.
+    """
+    for theme_name, subdir, stem in candidates:
+        for base in ICON_SEARCH_ROOTS:
+            tdir = base / theme_name / subdir
+            if not tdir.exists():
+                continue
+            found: dict[int, Path] = {}
+            for sz in SIZES:
+                for ext in ("png", "svg"):
+                    p = tdir / str(sz) / f"{stem}.{ext}"
+                    if p.is_file():
+                        found[sz] = p
+                        break
+            if found:
+                return found
+            # Check scalable if no fixed-size files exist for this candidate
+            for ext in ("svg", "png"):
+                p = tdir / "scalable" / f"{stem}.{ext}"
+                if p.is_file():
+                    return {48: p}
+    return {}
+
+
+def _install_icon(
+    icon_dir: Path,
+    target_contexts: list[str],
+    target_names: list[str],
+    real_candidates: list[tuple[str, str, str]],
+    fallback_svg: str | None = None,
+) -> bool:
+    """Install real authentic classic icons at every size, falling back to SVG only if absent."""
+    real_by_size = _find_real_icon_by_size(real_candidates)
+    if real_by_size:
+        avail_sizes = sorted(real_by_size.keys())
+        for ctx in target_contexts:
+            for sz in SIZES:
+                # Pick exact size if available, otherwise closest larger (or largest available)
+                if sz in real_by_size:
+                    src = real_by_size[sz]
+                else:
+                    larger = [s for s in avail_sizes if s >= sz]
+                    src = real_by_size[larger[0] if larger else avail_sizes[-1]]
+                dst_dir = ensure_dir(icon_dir / ctx / str(sz))
+                ext = src.suffix.lower()
+                for name in target_names:
+                    shutil.copy2(src, dst_dir / f"{name}{ext}")
+        return True
+
+    if fallback_svg is not None:
+        for ctx in target_contexts:
+            dst_dir = ensure_dir(icon_dir / ctx / "scalable")
+            for name in target_names:
+                write_text(dst_dir / f"{name}.svg", fallback_svg)
+    return False
+
+
 def generate_icons(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
     meta = tokens["meta"]
     theme_id = meta["id"]
-    icon_dir = ensure_dir(out_root / "icons" / theme_id)
+    icon_dir = out_root / "icons" / theme_id
+    if icon_dir.exists():
+        shutil.rmtree(icon_dir)
+    ensure_dir(icon_dir)
 
-    sizes = [16, 22, 24, 32, 48, 64]
     contexts = [
         ("places", "Places"),
         ("apps", "Applications"),
@@ -654,41 +727,53 @@ def generate_icons(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
     dir_entries: list[str] = []
     section_blocks: list[str] = []
     for folder_name, ctx_name in contexts:
-        for sz in sizes:
+        for sz in SIZES:
+            ensure_dir(icon_dir / folder_name / str(sz))
             d = f"{folder_name}/{sz}"
             dir_entries.append(d)
             section_blocks.append(f"[{d}]\nSize={sz}\nContext={ctx_name}\nType=Fixed\n")
+        ensure_dir(icon_dir / folder_name / "scalable")
         d_sc = f"{folder_name}/scalable"
         dir_entries.append(d_sc)
         section_blocks.append(
-            f"[{d_sc}]\nSize=48\nMinSize=16\nMaxSize=256\nContext={ctx_name}\nType=Scalable\n"
+            f"[{d_sc}]\nSize=48\nMinSize=8\nMaxSize=256\nContext={ctx_name}\nType=Scalable\n"
         )
 
     index_theme = (
         f"[Icon Theme]\n"
         f"Name={meta['displayName']}\n"
-        f"Comment=Windows 2000 smooth high-color icon theme layering ClassicOS2000 + Redmond97\n"
-        f"Inherits=ClassicOS2000,Redmond97,breeze,Adwaita,hicolor\n"
+        f"Comment=Windows 2000 smooth high-color icon theme layering ClassicOS2000 + Redmond97 + SE98\n"
+        f"Inherits=ClassicOS2000,Redmond97,SE98,breeze,Adwaita,hicolor\n"
         f"Example=folder\n\n"
         f"Directories={','.join(dir_entries)}\n\n"
         + "\n".join(section_blocks)
     )
     write_text(icon_dir / "index.theme", index_theme)
 
-    # 1. Pixel-accurate waving Windows 2000 Start flag emblem
-    start_svg = _svg_start_logo()
-    for name in ["start-here", "start-here-kde", "start-here-kde-symbolic", "distributor-logo"]:
-        write_text(icon_dir / "places" / "scalable" / f"{name}.svg", start_svg)
-        write_text(icon_dir / "apps" / "scalable" / f"{name}.svg", start_svg)
+    # 1. Authentic waving Windows 98/2000 Start flag emblem (real SE98/Redmond97 PNGs first)
+    _install_icon(
+        icon_dir,
+        ["places", "apps"],
+        ["start-here", "start-here-kde", "start-here-kde-symbolic", "distributor-logo"],
+        [("SE98", "places", "start-here"), ("Redmond97", "places", "start-here")],
+        fallback_svg=_svg_start_logo(),
+    )
 
     # 2. Dedicated Win2000 Control Panel & Online Accounts icons (NEVER override preferences-system/preferences-desktop)
-    cp_svg = _svg_control_panel()
-    oa_svg = _svg_online_accounts()
-    for folder_name in ["apps", "categories"]:
-        for name in ["plasma2000-control-panel", "systemsettings"]:
-            write_text(icon_dir / folder_name / "scalable" / f"{name}.svg", cp_svg)
-        for name in ["preferences-online-accounts", "kcm_kaccounts"]:
-            write_text(icon_dir / folder_name / "scalable" / f"{name}.svg", oa_svg)
+    _install_icon(
+        icon_dir,
+        ["apps", "categories"],
+        ["plasma2000-control-panel", "systemsettings"],
+        [("Redmond97", "categories", "preferences-system"), ("SE98", "apps", "preferences-system")],
+        fallback_svg=_svg_control_panel(),
+    )
+    _install_icon(
+        icon_dir,
+        ["apps", "categories"],
+        ["preferences-online-accounts", "kcm_kaccounts"],
+        [("SE98", "apps", "preferences-desktop-online-accounts"), ("SE98", "apps", "goa-account")],
+        fallback_svg=_svg_online_accounts(),
+    )
 
     # 3. Classic golden Windows 2000 folder for Dolphin taskbar/window icon (with built-in fallback)
     classic_folder = Path.home() / ".local/share/icons/ClassicOS2000/places/48/folder.svg"
@@ -703,102 +788,197 @@ def generate_icons(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
     if sys_ff.exists():
         shutil.copy2(sys_ff, ensure_dir(icon_dir / "apps" / "scalable") / "firefox.svg")
 
-    # 5. Distinct Win2000 session power icons + full-color Dolphin toolbar/menu action icons
-    actions_map = {
-        "system-lock-screen": _svg_lock(),
-        "system-log-out": _svg_logout(),
-        "system-suspend": _svg_sleep(),
-        "system-suspend-hibernate": _svg_sleep(),
-        "system-reboot": _svg_reboot(),
-        "system-shutdown": _svg_shutdown(),
-        "view-split-left-right": _svg_split_view(),
-        "view-split-left-right-symbolic": _svg_split_view(),
-        "view-split-top-bottom": _svg_split_view(),
-        "view-list-icons": _svg_view_icons(),
-        "view-list-icons-symbolic": _svg_view_icons(),
-        "view-list-details": _svg_view_details(),
-        "view-list-details-symbolic": _svg_view_details(),
-        "view-list-tree": _svg_view_details(),
-        "view-list-text": _svg_view_details(),
-        "view-sort": _svg_view_sort(),
-        "view-sort-symbolic": _svg_view_sort(),
-        "view-sort-ascending": _svg_view_sort(),
-        "view-sort-descending": _svg_view_sort(),
-        "sort-name": _svg_view_sort(),
-        "view-group": _svg_view_group(),
-        "view-group-symbolic": _svg_view_group(),
-        "view-preview": _svg_view_preview(),
-        "view-preview-symbolic": _svg_view_preview(),
+    # 5. Authentic Win98/2000 Session & Power icons (real multi-size SE98/Redmond97 PNGs; SVG fallback only if absent)
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-lock-screen"],
+        [("SE98", "actions", "system-lock-screen"), ("Redmond97", "actions", "system-lock-screen")],
+        fallback_svg=_svg_lock(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-log-out"],
+        [("SE98", "actions", "system-log-out"), ("Redmond97", "actions", "system-log-out")],
+        fallback_svg=_svg_logout(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-suspend"],
+        [("SE98", "apps", "system-suspend"), ("Redmond97", "apps", "system-suspend"), ("Redmond97", "apps", "gnome-session-suspend")],
+        fallback_svg=_svg_sleep(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-suspend-hibernate"],
+        [("SE98", "apps", "system-suspend-hibernate"), ("Redmond97", "apps", "system-suspend-hibernate"), ("Redmond97", "apps", "gnome-session-hibernate")],
+        fallback_svg=_svg_sleep(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-reboot", "system-reboot-update"],
+        [("SE98", "actions", "system-reboot")],
+        fallback_svg=_svg_reboot(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-shutdown", "system-shutdown-update"],
+        [("Redmond97", "actions", "system-shutdown"), ("SE98", "actions", "system-shutdown")],
+        fallback_svg=_svg_shutdown(),
+    )
+
+    # 6. Authentic Win98/2000 Dolphin Toolbar & Menu Action icons (real SE98/Redmond97 PNGs; SVG fallback only if absent)
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-split-left-right", "view-split-left-right-symbolic", "view-split-top-bottom"],
+        [("SE98", "actions", "view-split-left-right")],
+        fallback_svg=_svg_split_view(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-list-icons", "view-list-icons-symbolic"],
+        [("SE98", "actions", "view-list-icons")],
+        fallback_svg=_svg_view_icons(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-list-details", "view-list-details-symbolic", "view-list-tree", "view-list-text"],
+        [("SE98", "actions", "view-list-details")],
+        fallback_svg=_svg_view_details(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-sort", "view-sort-symbolic", "view-sort-ascending", "view-sort-descending", "sort-name"],
+        [("SE98", "actions", "view-sort"), ("SE98", "actions", "view-sort-ascending"), ("Redmond97", "actions", "view-sort-ascending")],
+        fallback_svg=_svg_view_sort(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-group", "view-group-symbolic"],
+        [("SE98", "actions", "view-group")],
+        fallback_svg=_svg_view_group(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["view-preview", "view-preview-symbolic"],
+        [("SE98", "actions", "view-preview")],
+        fallback_svg=_svg_view_preview(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["application-menu", "application-menu-symbolic", "open-menu", "open-menu-symbolic"],
+        [("SE98", "actions", "application-menu"), ("SE98", "actions", "open-menu")],
+        fallback_svg=_svg_app_menu(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["bookmarks", "bookmarks-symbolic"],
+        [("SE98", "places", "bookmarks"), ("SE98", "places", "folder-favorites")],
+        fallback_svg=_svg_bookmarks(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["go-previous", "go-previous-symbolic"],
+        [("SE98", "actions", "go-previous"), ("Redmond97", "actions", "go-previous")],
+        fallback_svg=_svg_nav_arrow("left"),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["go-next"],
+        [("SE98", "actions", "go-next"), ("Redmond97", "actions", "go-next")],
+        fallback_svg=_svg_nav_arrow("right"),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["go-up", "go-up-symbolic"],
+        [("SE98", "actions", "go-up"), ("Redmond97", "actions", "go-up")],
+        fallback_svg=_svg_nav_arrow("up"),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["tab-new", "tab-new-background", "tab-new-symbolic"],
+        [("SE98", "actions", "tab-new"), ("Redmond97", "actions", "tab-new")],
+        fallback_svg=_svg_tab_new(),
+    )
+
+    # 7. Authentic Win98/2000 System Tray & StatusNotifierItem icons (real SE98/Redmond97 PNGs; SVG fallback only if absent)
+    _install_icon(
+        icon_dir,
+        ["actions", "status", "apps"],
+        ["klipper", "klipper-symbolic"],
+        [("SE98", "apps", "klipper"), ("SE98", "actions", "edit-paste"), ("Redmond97", "actions", "edit-paste")],
+        fallback_svg=_svg_clipboard_tray(),
+    )
+    _install_icon(
+        icon_dir,
+        ["actions", "status", "apps"],
+        [
+            "brightness-high",
+            "brightness-low",
+            "video-display-brightness",
+            "display-brightness-symbolic",
+            "kcm_nightlight",
+            "redshift-status-on",
+            "redshift-status-off",
+        ],
+        [("SE98", "status", "brightness-high"), ("SE98", "status", "xfpm-brightness-lcd"), ("Redmond97", "status", "xfpm-brightness-lcd")],
+        fallback_svg=_svg_brightness_tray(),
+    )
+    _install_icon(
+        icon_dir,
+        ["status", "apps"],
+        ["plasma-browser-integration"],
+        [("SE98", "apps", "internet-web-browser"), ("Redmond97", "apps", "internet-web-browser")],
+        fallback_svg=_svg_globe_browser_tray(),
+    )
+    _install_icon(
+        icon_dir,
+        ["status", "apps"],
+        [
+            "cachy-update",
+            "cachy-update_updates-available",
+            "cachy-update_updates-available-blue",
+            "cachy-update_up-to-date",
+            "update-none",
+            "update-low",
+            "update-medium",
+            "update-high",
+        ],
+        [("SE98", "apps", "system-software-update"), ("Redmond97", "apps", "system-software-update"), ("ClassicOS2000", "apps", "system-software-update")],
+        fallback_svg=_svg_windows_update_tray(),
+    )
+
+    # 8. Legitimate gap / pure UI-chrome SVG primitives (no equivalent exists in ClassicOS2000/Redmond97/SE98)
+    chrome_svgs = {
+        # No real hidden-files icon exists in ClassicOS2000 / Redmond97 / SE98
         "view-hidden": _svg_view_hidden(),
         "view-hidden-symbolic": _svg_view_hidden(),
-        "application-menu": _svg_app_menu(),
-        "application-menu-symbolic": _svg_app_menu(),
-        "open-menu": _svg_app_menu(),
-        "open-menu-symbolic": _svg_app_menu(),
-        "bookmarks": _svg_bookmarks(),
-        "bookmarks-symbolic": _svg_bookmarks(),
-        # Authentic Win2000 navigation & tab toolbar icons (Dolphin + Konsole)
-        "go-previous": _svg_nav_arrow("left"),
-        "go-previous-symbolic": _svg_nav_arrow("left"),
-        "go-next": _svg_nav_arrow("right"),
-        # Keep go-next-symbolic as a subtle classic Win2000 black pixel triangle for System Settings sidebar rows!
+        # Subtle classic Win2000 black pixel triangle for System Settings sidebar rows
         "go-next-symbolic": _svg_subtle_triangle_right(),
-        "go-up": _svg_nav_arrow("up"),
-        "go-up-symbolic": _svg_nav_arrow("up"),
-        "tab-new": _svg_tab_new(),
-        "tab-new-background": _svg_tab_new(),
-        "tab-new-symbolic": _svg_tab_new(),
-        # Compact classic Win2000 raised mini-button expander (replaces giant thin ^ chevron in System Tray)
+        # Compact classic Win2000 raised mini-button expander for System Tray
         "arrow-up-symbolic": _svg_tray_expander("up"),
         "arrow-down-symbolic": _svg_tray_expander("down"),
         "arrow-left-symbolic": _svg_tray_expander("left"),
         "arrow-right-symbolic": _svg_tray_expander("right"),
-        # Full-color Win2000 clipboard & brightness action aliases
-        "klipper": _svg_clipboard_tray(),
-        "klipper-symbolic": _svg_clipboard_tray(),
-        "brightness-high": _svg_brightness_tray(),
-        "brightness-low": _svg_brightness_tray(),
-        "video-display-brightness": _svg_brightness_tray(),
-        "display-brightness-symbolic": _svg_brightness_tray(),
-        "kcm_nightlight": _svg_brightness_tray(),
-        "redshift-status-on": _svg_brightness_tray(),
-        "redshift-status-off": _svg_brightness_tray(),
     }
-    for name, content in actions_map.items():
+    for name, content in chrome_svgs.items():
         write_text(icon_dir / "actions" / "scalable" / f"{name}.svg", content)
-
-    # 6. Full-color Win2000 System Tray & StatusNotifierItem icons (status + apps contexts)
-    tray_status_map = {
-        "klipper": _svg_clipboard_tray(),
-        "klipper-symbolic": _svg_clipboard_tray(),
-        "brightness-high": _svg_brightness_tray(),
-        "brightness-low": _svg_brightness_tray(),
-        "video-display-brightness": _svg_brightness_tray(),
-        "display-brightness-symbolic": _svg_brightness_tray(),
-        "kcm_nightlight": _svg_brightness_tray(),
-        "plasma-browser-integration": _svg_globe_browser_tray(),
-        "cachy-update": _svg_windows_update_tray(),
-        "cachy-update_updates-available": _svg_windows_update_tray(),
-        "cachy-update_updates-available-blue": _svg_windows_update_tray(),
-        "cachy-update_up-to-date": _svg_windows_update_tray(),
-        "update-none": _svg_windows_update_tray(),
-        "update-low": _svg_windows_update_tray(),
-        "update-medium": _svg_windows_update_tray(),
-        "update-high": _svg_windows_update_tray(),
-    }
-    for name, content in tray_status_map.items():
-        write_text(icon_dir / "status" / "scalable" / f"{name}.svg", content)
-        write_text(icon_dir / "apps" / "scalable" / f"{name}.svg", content)
-
-    # Symlink fixed-size dirs -> scalable so KIconLoader always resolves our surgical overrides first
-    for folder_name, _ in contexts:
-        ensure_dir(icon_dir / folder_name / "scalable")
-        for sz in sizes:
-            sz_dir = icon_dir / folder_name / str(sz)
-            if sz_dir.is_symlink():
-                sz_dir.unlink()
-            elif sz_dir.exists():
-                shutil.rmtree(sz_dir)
-            sz_dir.symlink_to("scalable")
 
     return icon_dir

@@ -42,6 +42,19 @@ def write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
 
 
+def find_real_start_emblem(preferred_size: int = 48) -> Path | None:
+    """Return the authentic Windows 98/2000 waving-flag start-here PNG from SE98/Redmond97 if installed."""
+    roots = [Path.home() / ".local/share/icons", Path("/usr/share/icons")]
+    sizes = [preferred_size, 48, 64, 32, 128]
+    for theme in ("SE98", "Redmond97"):
+        for base in roots:
+            for sz in sizes:
+                cand = base / theme / "places" / str(sz) / "start-here.png"
+                if cand.is_file():
+                    return cand
+    return None
+
+
 def svg_doc(width: int | float, height: int | float, body: str, defs: str = "", extra_attrs: str = "") -> str:
     """Wrap SVG content in a clean Plasma/KSvg-compatible SVG 1.1 document."""
     defs_block = f"  <defs>\n{defs}\n  </defs>\n" if defs.strip() else ""

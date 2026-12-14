@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -824,38 +825,66 @@ enabled=false
 
     # 6. Authentic Win2000 System Tray Desktoptheme Icon Overrides
     # Plasma checks desktoptheme/<theme>/icons/*.svg BEFORE the system icon theme!
-    klipper_parts = [
-        # 16x16 Win2000 wooden clipboard centered inside 22x22 canvas (x+3, y+3)
-        _r(5, 5, 11, 13, "#404040"),
-        _r(6, 6, 9, 11, "#B87830"),
-        _r(6, 6, 9, 1, "#E0A860"),
-        _r(6, 6, 1, 11, "#E0A860"),
-        _r(14, 6, 1, 11, "#784810"),
-        _r(6, 16, 9, 1, "#784810"),
-        _r(7, 8, 8, 9, "#808080"),
-        _r(8, 8, 8, 9, "#404040"),
-        _r(8, 8, 7, 8, "#FFFFFF"),
-        _r(9, 10, 5, 1, "#0A246A"),
-        _r(9, 12, 5, 1, "#808080"),
-        _r(9, 14, 4, 1, "#808080"),
-        _r(8, 4, 5, 3, "#404040"),
-        _r(9, 4, 3, 2, "#D4D0C8"),
-        _r(9, 4, 3, 1, "#FFFFFF"),
-        _r(7, 6, 7, 2, "#404040"),
-        _r(8, 6, 5, 1, "#FFFFFF"),
-    ]
-    klipper_svg = svg_doc(
-        48,
-        24,
-        '  <g id="22-22-klipper">\n'
-        '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n    '
-        + "\n    ".join(klipper_parts)
-        + '\n  </g>\n'
-        '  <g id="klipper" transform="translate(24,0)">\n'
-        '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n    '
-        + "\n    ".join(klipper_parts)
-        + "\n  </g>",
-    )
+    # Prefer the real SE98/Redmond97 ClipBook PNG embedded in SVG; fall back to vector only if absent.
+    real_klipper = None
+    for cand in [
+        Path.home() / ".local/share/icons/SE98/apps/22/klipper.png",
+        Path("/usr/share/icons/SE98/apps/22/klipper.png"),
+        Path.home() / ".local/share/icons/SE98/actions/22/edit-paste.png",
+        Path.home() / ".local/share/icons/Redmond97/actions/22/edit-paste.png",
+    ]:
+        if cand.is_file():
+            real_klipper = cand
+            break
+
+    if real_klipper is not None:
+        b64 = base64.b64encode(real_klipper.read_bytes()).decode("ascii")
+        img_el = f'<image x="3" y="3" width="16" height="16" image-rendering="pixelated" href="data:image/png;base64,{b64}"/>'
+        klipper_svg = svg_doc(
+            48,
+            24,
+            '  <g id="22-22-klipper">\n'
+            '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n'
+            f'    {img_el}\n'
+            '  </g>\n'
+            '  <g id="klipper" transform="translate(24,0)">\n'
+            '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n'
+            f'    {img_el}\n'
+            '  </g>',
+        )
+    else:
+        klipper_parts = [
+            # 16x16 Win2000 wooden clipboard centered inside 22x22 canvas (x+3, y+3)
+            _r(5, 5, 11, 13, "#404040"),
+            _r(6, 6, 9, 11, "#B87830"),
+            _r(6, 6, 9, 1, "#E0A860"),
+            _r(6, 6, 1, 11, "#E0A860"),
+            _r(14, 6, 1, 11, "#784810"),
+            _r(6, 16, 9, 1, "#784810"),
+            _r(7, 8, 8, 9, "#808080"),
+            _r(8, 8, 8, 9, "#404040"),
+            _r(8, 8, 7, 8, "#FFFFFF"),
+            _r(9, 10, 5, 1, "#0A246A"),
+            _r(9, 12, 5, 1, "#808080"),
+            _r(9, 14, 4, 1, "#808080"),
+            _r(8, 4, 5, 3, "#404040"),
+            _r(9, 4, 3, 2, "#D4D0C8"),
+            _r(9, 4, 3, 1, "#FFFFFF"),
+            _r(7, 6, 7, 2, "#404040"),
+            _r(8, 6, 5, 1, "#FFFFFF"),
+        ]
+        klipper_svg = svg_doc(
+            48,
+            24,
+            '  <g id="22-22-klipper">\n'
+            '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n    '
+            + "\n    ".join(klipper_parts)
+            + '\n  </g>\n'
+            '  <g id="klipper" transform="translate(24,0)">\n'
+            '    <rect x="0" y="0" width="22" height="22" fill="none"/>\n    '
+            + "\n    ".join(klipper_parts)
+            + "\n  </g>",
+        )
     write_text(theme_dir / "icons/klipper.svg", klipper_svg)
 
     return theme_dir

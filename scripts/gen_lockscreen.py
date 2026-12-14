@@ -4,10 +4,11 @@ inside the Plasma2000 Look & Feel package (contents/lockscreen/LockScreen.qml).
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Any
 
-from common import DIST_DIR, ensure_dir, write_text
+from common import DIST_DIR, ensure_dir, find_real_start_emblem, write_text
 
 
 def generate_lockscreen(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
@@ -16,8 +17,52 @@ def generate_lockscreen(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Pa
     lnf_id = meta["lookAndFeelId"]
     ls_dir = ensure_dir(out_root / "plasma" / "look-and-feel" / lnf_id / "contents" / "lockscreen")
 
+    emblem_src = find_real_start_emblem(48)
+    has_emblem = emblem_src is not None
+    if emblem_src is not None:
+        shutil.copy2(emblem_src, ls_dir / "emblem.png")
+
+    emblem_qml = (
+        """                Image {
+                    width: 48; height: 48
+                    source: Qt.resolvedUrl("emblem.png")
+                    sourceSize: Qt.size(48, 48)
+                    fillMode: Image.PreserveAspectFit
+                    smooth: false
+                    anchors.verticalCenter: parent.verticalCenter
+                }"""
+        if has_emblem
+        else """                Canvas {
+                    width: 48
+                    height: 40
+                    anchors.verticalCenter: parent.verticalCenter
+                    onPaint: {
+                        var ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        var trail = [
+                            [1, 9, "#000000"], [6, 9, "#000000"], [11, 8, "#000000"],
+                            [1, 15, "#E52B1E"], [6, 15, "#E52B1E"], [11, 14, "#E52B1E"],
+                            [1, 22, "#1C74E4"], [6, 22, "#1C74E4"], [11, 21, "#1C74E4"],
+                            [1, 28, "#000000"], [6, 28, "#000000"], [11, 27, "#000000"],
+                        ];
+                        for (var i = 0; i < trail.length; i++) {
+                            ctx.fillStyle = trail[i][2];
+                            ctx.fillRect(trail[i][0], trail[i][1], 4, 4);
+                        }
+                        ctx.fillStyle = "#000000";
+                        ctx.fillRect(17, 4, 29, 31);
+                        ctx.fillStyle = "#FF1818"; ctx.fillRect(20, 7, 10, 11);
+                        ctx.fillStyle = "#00D400"; ctx.fillRect(33, 6, 10, 11);
+                        ctx.fillStyle = "#0058FF"; ctx.fillRect(20, 21, 10, 11);
+                        ctx.fillStyle = "#FFE000"; ctx.fillRect(33, 20, 10, 11);
+                    }
+                }"""
+    )
+
     lockscreen_qml = f"""import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
 import org.kde.plasma.private.sessions
 
@@ -143,13 +188,23 @@ Rectangle {{
         passwordField.forceActiveFocus();
     }}
 
+    // Multi-monitor pointer activation so typing always targets the active monitor
+    HoverHandler {{
+        onHoveredChanged: {{
+            if (hovered && root.Window.window) {{
+                root.Window.window.requestActivate();
+                passwordField.forceActiveFocus();
+            }}
+        }}
+    }}
+
     // Click anywhere to refocus password field
     MouseArea {{
         anchors.fill: parent
         onPressed: passwordField.forceActiveFocus()
     }}
 
-    // Subtle classic clock in bottom-right corner
+    // Subtle classic clock in bottom-right corner (matches SDDM Main.qml)
     Text {{
         id: cornerClock
         anchors.right: parent.right
@@ -158,7 +213,7 @@ Rectangle {{
         anchors.bottomMargin: 14
         color: "#D6E6F7"
         font.family: "Liberation Sans"
-        font.pixelSize: 13
+        font.pixelSize: Math.round(13 * dlg.uiScale)
         text: Qt.formatDateTime(new Date(), "ddd MMM d, h:mm AP")
         Timer {{
             interval: 15000
@@ -230,53 +285,28 @@ Rectangle {{
                 anchors.leftMargin: 20
                 spacing: 14
 
-                // Crisp 4-pane waving workstation emblem
-                Canvas {{
-                    width: 48
-                    height: 40
-                    anchors.verticalCenter: parent.verticalCenter
-                    onPaint: {{
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        var trail = [
-                            [1, 9, "#000000"], [6, 9, "#000000"], [11, 8, "#000000"],
-                            [1, 15, "#E52B1E"], [6, 15, "#E52B1E"], [11, 14, "#E52B1E"],
-                            [1, 22, "#1C74E4"], [6, 22, "#1C74E4"], [11, 21, "#1C74E4"],
-                            [1, 28, "#000000"], [6, 28, "#000000"], [11, 27, "#000000"],
-                        ];
-                        for (var i = 0; i < trail.length; i++) {{
-                            ctx.fillStyle = trail[i][2];
-                            ctx.fillRect(trail[i][0], trail[i][1], 4, 4);
-                        }}
-                        ctx.fillStyle = "#000000";
-                        ctx.fillRect(17, 4, 29, 31);
-                        ctx.fillStyle = "#FF1818"; ctx.fillRect(20, 7, 10, 11);
-                        ctx.fillStyle = "#00D400"; ctx.fillRect(33, 6, 10, 11);
-                        ctx.fillStyle = "#0058FF"; ctx.fillRect(20, 21, 10, 11);
-                        ctx.fillStyle = "#FFE000"; ctx.fillRect(33, 20, 10, 11);
-                    }}
-                }}
+{emblem_qml}
 
                 Column {{
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
+                    spacing: 1
                     Row {{
                         spacing: 5
-                        Text {{ text: "Plasma"; color: "#000000"; font.family: "Liberation Sans"; font.pixelSize: 25; font.bold: true }}
+                        Text {{ text: "Plasma"; color: "#000000"; font.family: "Liberation Sans"; font.pixelSize: 25; font.weight: Font.Normal }}
                         Text {{ text: "2000"; color: root.cNavy; font.family: "Liberation Sans"; font.pixelSize: 25; font.bold: true }}
                     }}
                     Text {{
-                        text: "P R O F E S S I O N A L   W O R K S T A T I O N"
+                        text: "Professional"
                         color: "#3A6EA5"
                         font.family: "Liberation Sans"
-                        font.pixelSize: 9
+                        font.pixelSize: 13
                         font.bold: true
                     }}
                 }}
             }}
         }}
 
-        // Crisp 4px blue gradient accent bar under banner
+        // Crisp 4px 3-stop blue gradient accent bar under banner (matches SDDM Main.qml)
         Rectangle {{
             x: 3; y: 102
             width: parent.width - 6
@@ -284,40 +314,23 @@ Rectangle {{
             gradient: Gradient {{
                 orientation: Gradient.Horizontal
                 GradientStop {{ position: 0.0; color: root.cNavy }}
+                GradientStop {{ position: 0.55; color: "{c["desktopBlue"]}" }}
                 GradientStop {{ position: 1.0; color: root.cTitleEnd }}
             }}
         }}
 
-        // Golden Win2000 padlock icon + status message
+        // Native Plasma2000 lock icon + status message
         Row {{
             x: 18; y: 118
             width: parent.width - 36
             spacing: 12
 
-            // Crisp 32x32 pixel-art golden padlock
-            Canvas {{
+            Kirigami.Icon {{
                 width: 32; height: 32
                 anchors.verticalCenter: parent.verticalCenter
-                onPaint: {{
-                    var ctx = getContext("2d");
-                    ctx.clearRect(0, 0, 32, 32);
-                    // Steel shackle
-                    ctx.fillStyle = "#404040";
-                    ctx.fillRect(10, 3, 12, 3);
-                    ctx.fillRect(8, 6, 4, 10);
-                    ctx.fillRect(20, 6, 4, 10);
-                    ctx.fillStyle = "#D4D0C8";
-                    ctx.fillRect(10, 6, 2, 8);
-                    ctx.fillStyle = "#FFFFFF";
-                    ctx.fillRect(11, 4, 10, 2);
-                    // Brass body
-                    ctx.fillStyle = "#404040"; ctx.fillRect(5, 14, 22, 16);
-                    ctx.fillStyle = "#F0C848"; ctx.fillRect(7, 16, 18, 12);
-                    ctx.fillStyle = "#FFF4A8"; ctx.fillRect(7, 16, 18, 2); ctx.fillRect(7, 16, 2, 12);
-                    ctx.fillStyle = "#B08018"; ctx.fillRect(23, 16, 2, 12); ctx.fillRect(7, 26, 18, 2);
-                    // Keyhole
-                    ctx.fillStyle = "#000000"; ctx.fillRect(14, 19, 4, 4); ctx.fillRect(15, 22, 2, 4);
-                }}
+                source: "system-lock-screen"
+                smooth: false
+                animated: false
             }}
 
             Text {{
@@ -374,7 +387,10 @@ Rectangle {{
                     anchors.fill: parent
                     anchors.leftMargin: 6; anchors.rightMargin: 6
                     verticalAlignment: TextInput.AlignVCenter
+                    clip: true
+                    selectByMouse: true
                     echoMode: TextInput.Password
+                    passwordCharacter: "\\u25CF"
                     color: root.cText
                     selectionColor: root.cNavy
                     selectedTextColor: "#FFFFFF"
@@ -424,7 +440,7 @@ Rectangle {{
                     {{ label: "Sleep", action: "sleep", isDefault: false }}
                 ]
                 delegate: Item {{
-                    width: 82; height: 26
+                    width: 80; height: 24
                     Rectangle {{
                         anchors.fill: parent
                         color: btnMa.pressed ? root.cFacePressed : (btnMa.containsMouse ? root.cFaceHover : root.cFace)

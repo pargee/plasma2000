@@ -322,6 +322,7 @@ if [[ "$DO_UNINSTALL" == true ]]; then
     rm -rf "$HOME/.icons/${THEME_ID}-Cursors"
     rm -rf "$LOCAL_SHARE/plasma/desktoptheme/${THEME_ID}"
     rm -rf "$LOCAL_SHARE/plasma/look-and-feel/${LNF_ID}"
+    rm -rf "$LOCAL_SHARE/plasma/shells/org.kde.plasma.desktop"
     rm -rf "$LOCAL_SHARE/plasma/plasmoids/${START_APPLET_ID}"
     rm -rf "$LOCAL_SHARE/plasma/plasmoids/org.plasma2000.quicklaunch"
     rm -rf "$LOCAL_SHARE/plasma/plasmoids/org.plasma2000.traydivider"
@@ -395,12 +396,18 @@ if [[ "$DO_SYSTEM" == true && "$(id -u)" -eq 0 ]]; then
         echo "Error: dist/ not found. Build first as your normal user: python3 scripts/build.py --clean" >&2
         exit 1
     fi
-    echo "Installing system-wide Plasma2000 SDDM & Plymouth themes ..."
+    echo "Installing system-wide Plasma2000 SDDM, Cursors & Plymouth themes ..."
     if [[ -d "$DIST_DIR/sddm/themes/${THEME_ID}" ]]; then
         mkdir -p /usr/share/sddm/themes
         rm -rf "/usr/share/sddm/themes/${THEME_ID}"
         cp -r "$DIST_DIR/sddm/themes/${THEME_ID}" /usr/share/sddm/themes/
         echo "  [ok] Installed SDDM theme -> /usr/share/sddm/themes/${THEME_ID}"
+    fi
+    if [[ -d "$DIST_DIR/icons/${THEME_ID}-Cursors" ]]; then
+        mkdir -p /usr/share/icons
+        rm -rf "/usr/share/icons/${THEME_ID}-Cursors"
+        cp -a "$DIST_DIR/icons/${THEME_ID}-Cursors" /usr/share/icons/
+        echo "  [ok] Installed system cursors -> /usr/share/icons/${THEME_ID}-Cursors"
     fi
     if [[ -d "$DIST_DIR/plymouth/themes/plasma2000" ]]; then
         mkdir -p /usr/share/plymouth/themes
@@ -408,7 +415,9 @@ if [[ "$DO_SYSTEM" == true && "$(id -u)" -eq 0 ]]; then
         cp -r "$DIST_DIR/plymouth/themes/plasma2000" /usr/share/plymouth/themes/
         echo "  [ok] Installed Plymouth theme -> /usr/share/plymouth/themes/plasma2000"
     fi
-    echo "System themes installed. Activate SDDM in System Settings -> Login Screen (SDDM)."
+    echo "System themes installed."
+    echo "  - SDDM:     Set Current=${THEME_ID} in /etc/sddm.conf.d/plasma2000.conf (or System Settings -> Login Screen (SDDM))"
+    echo "  - Plymouth: sudo plymouth-set-default-theme -R plasma2000"
     exit 0
 fi
 
@@ -471,6 +480,25 @@ fi
 
 rm -rf "$LOCAL_SHARE/plasma/look-and-feel/${LNF_ID}"
 cp -r "$DIST_DIR/plasma/look-and-feel/${LNF_ID}" "$LOCAL_SHARE/plasma/look-and-feel/"
+
+# Plasma 6.6+ moved Logout (ksmserver-logout-greeter) and Lock Screen (kscreenlocker_greet)
+# from Plasma/LookAndFeel into Plasma/Shell (org.kde.plasma.desktop). Copy the system shell
+# package (~500 KB) cleanly (KPackage rejects symlinks outside the package root) and replace
+# contents/logout/ and contents/lockscreen/LockScreen.qml with Plasma2000's Win2000 dialogs.
+SYS_SHELL="/usr/share/plasma/shells/org.kde.plasma.desktop"
+if [[ -d "$SYS_SHELL/contents/logout" || -d "$SYS_SHELL/contents/lockscreen" ]]; then
+    USER_SHELL="$LOCAL_SHARE/plasma/shells/org.kde.plasma.desktop"
+    rm -rf "$USER_SHELL"
+    mkdir -p "$LOCAL_SHARE/plasma/shells"
+    cp -r "$SYS_SHELL" "$USER_SHELL"
+    if [[ -d "$DIST_DIR/plasma/look-and-feel/${LNF_ID}/contents/logout" ]]; then
+        rm -rf "$USER_SHELL/contents/logout"
+        cp -r "$DIST_DIR/plasma/look-and-feel/${LNF_ID}/contents/logout" "$USER_SHELL/contents/logout"
+    fi
+    if [[ -d "$DIST_DIR/plasma/look-and-feel/${LNF_ID}/contents/lockscreen" ]]; then
+        cp -f "$DIST_DIR/plasma/look-and-feel/${LNF_ID}/contents/lockscreen/"* "$USER_SHELL/contents/lockscreen/"
+    fi
+fi
 
 if [[ -d "$DIST_DIR/kwin/tabbox/plasma2000" ]]; then
     rm -rf "$LOCAL_SHARE/kwin/tabbox/plasma2000"
@@ -959,7 +987,7 @@ EOF
         kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://${LOCAL_SHARE}/wallpapers/${THEME_ID}-Blue/contents/images/3840x2160.png"
         kwriteconfig6 --file kdeglobals --group Sounds --key Theme "$THEME_ID"
         kwriteconfig6 --file kwinrc --group TabBox --key LayoutName plasma2000
-        echo "  [ok] Applied Win2000 QML Splash Screen, Lock Screen, Alt+Tab switcher (plasma2000), and Sound Theme ($THEME_ID)"
+        echo "  [ok] Applied Win2000 QML Splash Screen, Lock Screen, Logout Screen, Alt+Tab switcher (plasma2000), and Sound Theme ($THEME_ID)"
 
         kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library org.kde.breeze
         kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme Breeze

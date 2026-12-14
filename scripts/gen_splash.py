@@ -4,10 +4,11 @@ inside the Plasma2000 Look & Feel package (contents/splash/Splash.qml).
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Any
 
-from common import DIST_DIR, ensure_dir, write_text
+from common import DIST_DIR, ensure_dir, find_real_start_emblem, write_text
 
 
 def generate_splash(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
@@ -15,6 +16,53 @@ def generate_splash(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
     c = tokens["colors"]
     lnf_id = meta["lookAndFeelId"]
     splash_dir = ensure_dir(out_root / "plasma" / "look-and-feel" / lnf_id / "contents" / "splash")
+
+    emblem_src = find_real_start_emblem(48)
+    has_emblem = emblem_src is not None
+    if emblem_src is not None:
+        shutil.copy2(emblem_src, splash_dir / "emblem.png")
+
+    emblem_qml = (
+        """                    Image {
+                        width: Math.round(64 * card.cardScale)
+                        height: Math.round(64 * card.cardScale)
+                        source: Qt.resolvedUrl("emblem.png")
+                        fillMode: Image.PreserveAspectFit
+                        smooth: false
+                        anchors.verticalCenter: parent.verticalCenter
+                    }"""
+        if has_emblem
+        else """                    Canvas {
+                        width: Math.round(74 * card.cardScale)
+                        height: Math.round(62 * card.cardScale)
+                        anchors.verticalCenter: parent.verticalCenter
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            var s = card.cardScale
+                            var trail = [
+                                [2, 14, "#000000"], [10, 14, "#000000"], [18, 12, "#000000"],
+                                [2, 24, "#E52B1E"], [10, 24, "#E52B1E"], [18, 22, "#E52B1E"],
+                                [2, 34, "#1C74E4"], [10, 34, "#1C74E4"], [18, 32, "#1C74E4"],
+                                [2, 44, "#000000"], [10, 44, "#000000"], [18, 42, "#000000"],
+                            ]
+                            for (var i = 0; i < trail.length; i++) {
+                                ctx.fillStyle = trail[i][2]
+                                ctx.fillRect(trail[i][0] * s, trail[i][1] * s, 6 * s, 6 * s)
+                            }
+                            ctx.fillStyle = "#000000"
+                            ctx.fillRect(26 * s, 6 * s, 44 * s, 48 * s)
+                            ctx.fillStyle = "#FF1818"
+                            ctx.fillRect(30 * s, 11 * s, 16 * s, 17 * s)
+                            ctx.fillStyle = "#00D400"
+                            ctx.fillRect(50 * s, 9 * s, 16 * s, 17 * s)
+                            ctx.fillStyle = "#0058FF"
+                            ctx.fillRect(30 * s, 32 * s, 16 * s, 17 * s)
+                            ctx.fillStyle = "#FFE000"
+                            ctx.fillRect(50 * s, 30 * s, 16 * s, 17 * s)
+                        }
+                    }"""
+    )
 
     splash_qml = f"""import QtQuick
 import QtQuick.Layouts
@@ -105,40 +153,7 @@ Rectangle {{
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Math.round(18 * card.cardScale)
 
-                    // Crisp 4-pane waving workstation emblem
-                    Canvas {{
-                        width: Math.round(74 * card.cardScale)
-                        height: Math.round(62 * card.cardScale)
-                        anchors.verticalCenter: parent.verticalCenter
-                        onPaint: {{
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
-                            var s = card.cardScale
-                            // Flying pixel trail
-                            var trail = [
-                                [2, 14, "#000000"], [10, 14, "#000000"], [18, 12, "#000000"],
-                                [2, 24, "#E52B1E"], [10, 24, "#E52B1E"], [18, 22, "#E52B1E"],
-                                [2, 34, "#1C74E4"], [10, 34, "#1C74E4"], [18, 32, "#1C74E4"],
-                                [2, 44, "#000000"], [10, 44, "#000000"], [18, 42, "#000000"],
-                            ]
-                            for (var i = 0; i < trail.length; i++) {{
-                                ctx.fillStyle = trail[i][2]
-                                ctx.fillRect(trail[i][0] * s, trail[i][1] * s, 6 * s, 6 * s)
-                            }}
-                            // Bold black waving banner body
-                            ctx.fillStyle = "#000000"
-                            ctx.fillRect(26 * s, 6 * s, 44 * s, 48 * s)
-                            // 4 vibrant panes
-                            ctx.fillStyle = "#FF1818"
-                            ctx.fillRect(30 * s, 11 * s, 16 * s, 17 * s)
-                            ctx.fillStyle = "#00D400"
-                            ctx.fillRect(50 * s, 9 * s, 16 * s, 17 * s)
-                            ctx.fillStyle = "#0058FF"
-                            ctx.fillRect(30 * s, 32 * s, 16 * s, 17 * s)
-                            ctx.fillStyle = "#FFE000"
-                            ctx.fillRect(50 * s, 30 * s, 16 * s, 17 * s)
-                        }}
-                    }}
+{emblem_qml}
 
                     Column {{
                         anchors.verticalCenter: parent.verticalCenter
@@ -151,7 +166,7 @@ Rectangle {{
                                 color: "#000000"
                                 font.family: "Liberation Sans"
                                 font.pixelSize: Math.round(42 * card.cardScale)
-                                font.bold: true
+                                font.weight: Font.Normal
                                 anchors.baseline: verNum.baseline
                             }}
                             Text {{
@@ -165,12 +180,11 @@ Rectangle {{
                         }}
 
                         Text {{
-                            text: "P R O F E S S I O N A L"
+                            text: "Professional"
                             color: "#3A6EA5"
                             font.family: "Liberation Sans"
-                            font.pixelSize: Math.round(13 * card.cardScale)
+                            font.pixelSize: Math.round(17 * card.cardScale)
                             font.bold: true
-                            font.letterSpacing: Math.round(2 * card.cardScale)
                         }}
                     }}
                 }}

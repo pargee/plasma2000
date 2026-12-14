@@ -260,6 +260,27 @@ PlasmoidItem {{
             return 0
         }}
 
+        function launchSearchResult(idx) {{
+            if (!menuRoot.searching) return false
+            var m = searchList.model || (runnerModel.count > 0 ? runnerModel.modelForRow(0) : null)
+            if (!m || m.count <= 0) return false
+            var target = (idx >= 0 && idx < m.count) ? idx : 0
+            m.trigger(target, "", null)
+            root.closeMenu()
+            return true
+        }}
+
+        function moveSearchSelection(step) {{
+            if (searchList.count <= 0) return
+            var cur = searchList.currentIndex
+            if (cur < 0 || cur >= searchList.count) {{
+                searchList.currentIndex = step > 0 ? 0 : (searchList.count - 1)
+            }} else {{
+                searchList.currentIndex = (cur + step + searchList.count) % searchList.count
+            }}
+            searchList.positionViewAtIndex(searchList.currentIndex, ListView.Contain)
+        }}
+
         Component.onCompleted: {{
             if (rootModel.count > 0) {{
                 selectCategory(firstValidCategory())
@@ -272,10 +293,16 @@ PlasmoidItem {{
                 if (root.expanded) {{
                     searchField.text = ""
                     runnerModel.query = ""
+                    searchList.currentIndex = 0
                     if (rootModel.count > 0 && (menuRoot.activeSubModel === null || menuRoot.activeCategoryIndex >= rootModel.count || menuRoot.isSeparatorRow(menuRoot.activeCategoryIndex))) {{
                         menuRoot.selectCategory(menuRoot.firstValidCategory())
                     }}
                     searchField.forceActiveFocus()
+                    Qt.callLater(function() {{
+                        if (root.expanded) {{
+                            searchField.forceActiveFocus()
+                        }}
+                    }})
                 }}
             }}
         }}
@@ -389,6 +416,11 @@ PlasmoidItem {{
 
                                 onTextChanged: {{
                                     runnerModel.query = text.trim()
+                                    searchList.currentIndex = 0
+                                }}
+
+                                onAccepted: {{
+                                    menuRoot.launchSearchResult(searchList.currentIndex)
                                 }}
 
                                 Keys.onEscapePressed: {{
@@ -399,21 +431,19 @@ PlasmoidItem {{
                                     }}
                                 }}
                                 Keys.onDownPressed: {{
-                                    if (menuRoot.searching && searchList.count > 0) {{
-                                        searchList.forceActiveFocus()
-                                        searchList.currentIndex = 0
+                                    if (menuRoot.searching) {{
+                                        menuRoot.moveSearchSelection(1)
                                     }} else if (catList.count > 0) {{
                                         catList.forceActiveFocus()
                                         menuRoot.nextCategory(1)
                                     }}
                                 }}
-                                Keys.onReturnPressed: {{
-                                    if (menuRoot.searching && runnerModel.count > 0) {{
-                                        var firstModel = runnerModel.modelForRow(0)
-                                        if (firstModel && firstModel.count > 0) {{
-                                            firstModel.trigger(0, "", null)
-                                            root.closeMenu()
-                                        }}
+                                Keys.onUpPressed: {{
+                                    if (menuRoot.searching) {{
+                                        menuRoot.moveSearchSelection(-1)
+                                    }} else if (catList.count > 0) {{
+                                        catList.forceActiveFocus()
+                                        menuRoot.nextCategory(-1)
                                     }}
                                 }}
 
@@ -496,6 +526,18 @@ PlasmoidItem {{
                                 Keys.onDownPressed: menuRoot.nextCategory(1)
                                 Keys.onUpPressed: menuRoot.nextCategory(-1)
                                 Keys.onRightPressed: {{
+                                    if (appList.count > 0) {{
+                                        appList.currentIndex = 0
+                                        appList.forceActiveFocus()
+                                    }}
+                                }}
+                                Keys.onReturnPressed: {{
+                                    if (appList.count > 0) {{
+                                        appList.currentIndex = 0
+                                        appList.forceActiveFocus()
+                                    }}
+                                }}
+                                Keys.onEnterPressed: {{
                                     if (appList.count > 0) {{
                                         appList.currentIndex = 0
                                         appList.forceActiveFocus()
@@ -671,12 +713,14 @@ PlasmoidItem {{
                                         positionViewAtIndex(currentIndex, ListView.Contain)
                                     }}
                                 }}
-                                Keys.onReturnPressed: {{
+                                function launchCurrentApp() {{
                                     if (menuRoot.activeSubModel && currentIndex >= 0) {{
                                         menuRoot.activeSubModel.trigger(currentIndex, "", null)
                                         root.closeMenu()
                                     }}
                                 }}
+                                Keys.onReturnPressed: launchCurrentApp()
+                                Keys.onEnterPressed: launchCurrentApp()
 
                                 QQC2.ScrollBar.vertical: QQC2.ScrollBar {{
                                     policy: QQC2.ScrollBar.AsNeeded
@@ -737,12 +781,37 @@ PlasmoidItem {{
                         clip: true
                         model: runnerModel.count > 0 ? runnerModel.modelForRow(0) : null
                         boundsBehavior: Flickable.StopAtBounds
+                        keyNavigationWraps: true
+                        currentIndex: 0
+
+                        onCountChanged: {{
+                            if (count > 0 && (currentIndex < 0 || currentIndex >= count)) {{
+                                currentIndex = 0
+                            }}
+                        }}
+
+                        Keys.onEscapePressed: {{
+                            if (searchField.text.length > 0) {{
+                                searchField.text = ""
+                                searchField.forceActiveFocus()
+                            }} else {{
+                                root.closeMenu()
+                            }}
+                        }}
+                        Keys.onDownPressed: menuRoot.moveSearchSelection(1)
+                        Keys.onUpPressed: menuRoot.moveSearchSelection(-1)
+                        Keys.onReturnPressed: menuRoot.launchSearchResult(searchList.currentIndex)
+                        Keys.onEnterPressed: menuRoot.launchSearchResult(searchList.currentIndex)
+
+                        QQC2.ScrollBar.vertical: QQC2.ScrollBar {{
+                            policy: QQC2.ScrollBar.AsNeeded
+                        }}
 
                         delegate: Rectangle {{
                             id: srRow
                             width: searchList.width
                             height: 30
-                            readonly property bool isHi: srMouse.containsMouse || (searchList.activeFocus && ListView.isCurrentItem)
+                            readonly property bool isHi: srMouse.containsMouse || ((searchField.activeFocus || searchList.activeFocus) && ListView.isCurrentItem)
                             color: isHi ? root.cNavy : "transparent"
 
                             RowLayout {{
@@ -772,11 +841,7 @@ PlasmoidItem {{
                                 id: srMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: {{
-                                    var m = runnerModel.count > 0 ? runnerModel.modelForRow(0) : null
-                                    if (m) m.trigger(index, "", null)
-                                    root.closeMenu()
-                                }}
+                                onClicked: menuRoot.launchSearchResult(index)
                             }}
                         }}
                     }}

@@ -22,6 +22,7 @@ from gen_gtk import generate_gtk
 from gen_icons import generate_icons
 from gen_kvantum import generate_kvantum
 from gen_lockscreen import generate_lockscreen
+from gen_logout import generate_logout
 from gen_lookandfeel import generate_lookandfeel
 from gen_plasma import generate_plasma_theme
 from gen_sounds import generate_sounds
@@ -77,6 +78,9 @@ def build(variant: str = "light", clean: bool = False) -> None:
 
     lock_dir = generate_lockscreen(tokens, DIST_DIR)
     print(f"  [ok] Lock screen:    {lock_dir.relative_to(DIST_DIR)}")
+
+    logout_dir = generate_logout(tokens, DIST_DIR)
+    print(f"  [ok] Logout screen:  {logout_dir.relative_to(DIST_DIR)}")
 
     tabbox_dir = generate_tabbox(tokens, DIST_DIR)
     print(f"  [ok] Alt+Tab box:    {tabbox_dir.relative_to(DIST_DIR)}")
