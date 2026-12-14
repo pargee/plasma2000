@@ -141,6 +141,12 @@ All colors and chrome metrics live in [`tokens/plasma2000-light.json`](tokens/pl
 ./install.sh --apply --restart-shell
 ```
 
+## Companion Widgets & Utilities
+
+Standalone Plasma 6 widgets and utilities built to match the Plasma2000 aesthetic:
+
+- **[plasma2000-ai-quota](https://github.com/pargee/plasma2000-ai-quota)** — Windows 2000 System Monitor-styled desktop & taskbar widget tracking ongoing **Antigravity (`agy`)**, **Codex (`codex`)**, and **Claude Code (`claude`)** usage limits, pace ratios, burn rates, and ETAs.
+
 ## Support
 
 Like this project? [Toss me a tip over at Ko-fi](https://ko-fi.com/pargee) — any support is appreciated! ☕
