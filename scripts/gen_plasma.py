@@ -663,10 +663,33 @@ def _svg_tabbar(c: dict[str, str]) -> str:
 
 
 def _svg_bar_meter(c: dict[str, str]) -> str:
-    """Classic Win2000 sunken progress trough + crisp #000080 navy progress fill."""
+    """Classic Win2000 sunken progress trough + tiled 8px #0A246A cobalt segmented blocks."""
+    # Active center tile: 10px wide (8px navy block + 2px putty gap), 10px tall (1px putty top/bottom margin)
+    ox, oy, cw, ch, b = 44, 4, 10, 10, 1
+    x0, x1, x2 = ox, ox + b, ox + b + cw
+    y0, y1, y2 = oy, oy + b, oy + b + ch
+
+    def _g(gid: str, rects: list[str]) -> str:
+        return f'  <g id="{gid}">\n    ' + "\n    ".join(rects) + "\n  </g>"
+
+    active_parts = [
+        _g("bar-active-center", [
+            _r(x1, y1, cw, ch, c["face"]),
+            _r(x1, y1 + 1, 8, ch - 2, c["selectionBg"]),
+        ]),
+        _g("bar-active-top", [_r(x1, y0, cw, b, c["face"])]),
+        _g("bar-active-bottom", [_r(x1, y2, cw, b, c["face"])]),
+        _g("bar-active-left", [_r(x0, y1, b, ch, c["face"])]),
+        _g("bar-active-right", [_r(x2, y1, b, ch, c["face"])]),
+        _g("bar-active-topleft", [_r(x0, y0, b, b, c["face"])]),
+        _g("bar-active-topright", [_r(x2, y0, b, b, c["face"])]),
+        _g("bar-active-bottomleft", [_r(x0, y2, b, b, c["face"])]),
+        _g("bar-active-bottomright", [_r(x2, y2, b, b, c["face"])]),
+    ]
+
     parts = [
         _bevel_9slice("bar-inactive", 4, 4, c["face"], c["bevelShadow"], c["bevelHighlight"], None, None, cw=24, ch=10, border=1),
-        _bevel_9slice("bar-active", 44, 4, c["selectionBg"], c["selectionBg"], c["selectionBg"], None, None, cw=24, ch=10, border=1),
+        "\n".join(active_parts),
         '  <rect id="hint-bar-size" x="4" y="24" width="14" height="14" fill="#ff00ff" opacity="0"/>',
         '  <rect id="hint-tile-center" x="0" y="0" width="2" height="2" fill="#00ff00" opacity="0"/>',
     ]

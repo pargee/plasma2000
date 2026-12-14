@@ -15,9 +15,10 @@ A pixel-accurate, token-driven **Windows 2000 Professional** theme suite for **K
   - Opaque 16×16 raised 3D scrollbar arrow buttons + tiled 2×2 checkerboard dither tracks, pointed-pentagon sliders, 3-diagonal-dot resize grips, iconless dialog pushbuttons (`Yes`/`No`/`Cancel`), and 2px sunken viewport bevels for Dolphin and Konsole.
   - Squared Windows 2000 property-sheet tabs, sunken URL bar, and beveled popups for **Firefox 130+**.
 - **Workstation Immersion Pack:**
-  - KWin Alt+Tab `tabbox` (`kwin/tabbox/plasma2000`), QML Boot Splash (`Splash.qml`), Win2000 **Unlock Computer** Lock Screen (`LockScreen.qml`), Win2000 **Shut Down / Log Off** Logout Screen (`Logout.qml` + Plasma 6.6+ shell override), synthesized stereo workstation XDG sound theme (`.oga` via `ffmpeg` or `.wav` fallback), crisp Win2000 cursor set, plus optional **SDDM** login & **Plymouth** boot themes.
-- **Modern Developer Palettes Inside Classic Chrome:**
+  - KWin Alt+Tab `tabbox` (`kwin/tabbox/plasma2000`), QML Boot Splash (`Splash.qml`), Win2000 **Unlock Computer** Lock Screen (`LockScreen.qml` + segmented `LockOsd.qml`), Win2000 **Shut Down / Log Off** Logout Screen (`Logout.qml` + Plasma 6.6+ shell override), segmented cobalt OSD progress meters, floating KRunner (`FreeFloating=true`), synthesized stereo workstation XDG sound theme (`.oga` via `ffmpeg` or `.wav` fallback), crisp Win2000 cursor set, plus optional **SDDM** login & **Plymouth** boot themes.
+- **Opt-In App Packs & Modern Developer Palettes:**
   - `Plasma2000-NT`, `Plasma2000-Paper`, and `Plasma2000-CMD` palettes for **Ghostty**, **Konsole**, and **Alacritty**, plus `Plasma2000 Slate Night` & `Plasma2000 Classic` themes for **VS Code / Antigravity IDE**.
+  - Opt-in `--firefox` (`userChrome.css`), `--discord` (**Classic** + **Slate Night** for Vesktop/Vencord/Equibop/BetterDiscord), and `--native-frames` KWin window rules for frameless Electron/CEF apps.
 - **100% Deterministic Build Pipeline:** Every SVG, color scheme, widget, sound file, cursor, and 4K wallpaper is generated cleanly from [`tokens/plasma2000-light.json`](tokens/plasma2000-light.json) via `scripts/build.py`.
 
 ![Start Menu, Sunken System Tray, Volume OSD & Notification](screenshots/start-menu-and-tray.png)
@@ -60,10 +61,10 @@ cd plasma2000
 # Or include the classic docked bottom Win2000 taskbar layout + Firefox userChrome.css
 ./install.sh --apply-layout --firefox --restart-shell
 
-# Optional: also force native Plasma2000 KWin frames onto frameless Electron/CEF apps (Discord, Steam, Spotify, Slack)
+# Optional: also force native Plasma2000 KWin frames onto frameless Electron/CEF apps (Discord, Spotify, Slack)
 ./install.sh --apply --native-frames --restart-shell
 # Or pick specific app window classes:
-./install.sh --apply --native-frames=discord,steam --restart-shell
+./install.sh --apply --native-frames=discord,spotify --restart-shell
 ```
 
 ### 3. Optional System-Wide SDDM & Plymouth Themes
@@ -85,6 +86,7 @@ Then select **Plasma2000** in *System Settings → Colors & Themes → Login Scr
   ```
 - **Konsole:** Select `Plasma2000-NT`, `Plasma2000-Paper`, or `Plasma2000-CMD` in *Settings → Edit Current Profile → Appearance*.
 - **VS Code / Antigravity IDE:** Pick `Plasma2000 Classic` or `Plasma2000 Slate Night` via *Preferences → Theme → Color Theme* (`install.sh` also switches `window.titleBarStyle` to `native` when an existing `settings.json` is detected).
+- **Steam (Recommended Companion):** For a retro early-2000s Steam client look without fighting Valve's hashed CEF classes, install [Millennium](https://steambrew.app/) and add [OldSteam](https://steambrew.app/theme/8YTvx3fAAfwQSu6MNOfH) (`8YTvx3fAAfwQSu6MNOfH`) via *Millennium → Themes → Install a Theme*.
 
 ### 5. Uninstall
 
@@ -105,7 +107,7 @@ This removes all user-local Plasma2000 files (including `~/.config/gtk-3.0/gtk.c
 | `--restart-shell` | Cleanly restarts `plasma-plasmashell.service` so updated panel widgets, tray well, and icons reload immediately |
 | `--firefox` | Installs `userChrome.css` and enables native titlebars (`browser.tabs.inTitlebar = 0`) in detected Firefox profiles |
 | `--discord` | Installs `Plasma2000-Classic.theme.css` and `Plasma2000-SlateNight.theme.css` into detected Vesktop / Vencord / Equibop / BetterDiscord `themes/` directories |
-| `--native-frames[=APPS]` | Adds KWin Window Rules (`~/.config/kwinrulesrc`) forcing native Plasma2000 frames on frameless Electron/CEF apps (default: `discord,steam,spotify,slack`; preserves existing user rules and removes cleanly on `--uninstall`) |
+| `--native-frames[=APPS]` | Adds KWin Window Rules (`~/.config/kwinrulesrc`) forcing native Plasma2000 frames on frameless Electron/CEF apps (default: `discord,spotify,slack`; preserves existing user rules and removes cleanly on `--uninstall`) |
 | `--system` | Installs SDDM login theme (`/usr/share/sddm/themes/Plasma2000`) and Plymouth boot splash (`/usr/share/plymouth/themes/plasma2000`) *(requires `sudo`)* |
 | `--skip-build` | Installs from existing `dist/` without re-running `scripts/build.py` |
 | `--uninstall` | Cleanly removes all locally installed Plasma2000 files |
@@ -136,11 +138,12 @@ scripts/
   gen_wallpapers.py          # 4K procedural Win2000 wallpapers
   gen_tabbox.py              # Classic KWin Alt+Tab icon switcher
   gen_splash.py              # QML Workstation Boot Splash
-  gen_lockscreen.py          # QML "Unlock Computer" Lock Screen dialog
+  gen_lockscreen.py          # QML "Unlock Computer" Lock Screen & LockOsd
   gen_logout.py              # QML "Shut Down" & compact "Log Off" Logout Screen dialogs
   gen_sounds.py              # Synthesized stereo workstation sound pack (.oga via ffmpeg / .wav fallback)
   gen_boot_login.py          # SDDM Login Theme + Plymouth Boot Splash
   gen_lookandfeel.py         # Plasma 6 Global Theme & layout bundle
+  verify.py                  # Headless JSON/QML/icon check + offscreen Qt6 QML render verifier
 install.sh                   # End-to-end installer, applier & uninstaller
 ```
 
@@ -158,7 +161,7 @@ Standalone Plasma 6 widgets and utilities built to match the Plasma2000 aestheti
 
 - **[plasma2000-ai-quota](https://github.com/pargee/plasma2000-ai-quota)** — Windows 2000 System Monitor-styled desktop & taskbar widget tracking ongoing **Antigravity (`agy`)**, **Codex (`codex`)**, and **Claude Code (`claude`)** usage limits, pace ratios, burn rates, and ETAs.
 - **[plasma2000-winamp](https://github.com/pargee/plasma2000-winamp)** — Classic Winamp 2.95 desktop & taskbar WindowShade widget with native **MPRIS2** controls (built for **[Sidra](https://github.com/wimpysworld/sidra)** Apple Music, Firefox, Spotify, VLC), live 19-band **PipeWire FFT spectrum analyzer**, Playlist queue (`PL`), and Apple Music Media Library (`ML`) with Album Cover Grid.
-- **[plasma2000-powertoys](https://github.com/pargee/plasma2000-powertoys)** — Native Windows 2000 desk-accessory widget pack with selective install (`--only`): **System Monitor** (CPU/GPU/RAM/VRAM/LAN), **Markdown Notepad**, **Local Dev Ports**, **Retro Weather** (Open-Meteo), and **Workstation Timer / Pomodoro**.
+- **[plasma2000-powertoys](https://github.com/pargee/plasma2000-powertoys)** — Native Windows 2000 desk-accessory widget pack with selective install (`--only`): **System Monitor** (CPU/GPU/RAM/VRAM/LAN), **Markdown Notepad**, **Local Dev Ports**, **Retro Weather** (Open-Meteo), **Workstation Timer / Pomodoro**, and **ClipBook Viewer** (Klipper clipboard history & pinned snippets).
 
 ## Support
 

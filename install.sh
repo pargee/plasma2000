@@ -16,7 +16,7 @@ DO_RESTART_SHELL=false
 DO_FIREFOX=false
 DO_DISCORD=false
 DO_NATIVE_FRAMES=false
-NATIVE_FRAME_APPS="discord,steam,spotify,slack"
+NATIVE_FRAME_APPS="discord,spotify,slack"
 DO_SYSTEM=false
 DO_UNINSTALL=false
 SKIP_BUILD=false
@@ -35,7 +35,7 @@ Options:
   --discord                Also install Plasma2000 Classic & Slate Night themes into detected
                            Vesktop / Vencord / Equibop / BetterDiscord directories
   --native-frames[=APPS]   Add KWin Window Rules forcing native Plasma2000 frames on frameless
-                           Electron/CEF apps (default: discord,steam,spotify,slack)
+                           Electron/CEF apps (default: discord,spotify,slack)
   --system                 Install system-wide SDDM login theme & Plymouth boot splash (requires sudo)
   --skip-build             Install from existing dist/ without re-running scripts/build.py
   --uninstall              Remove all locally installed Plasma2000 (and legacy Plasma98) files
@@ -987,7 +987,8 @@ EOF
         kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://${LOCAL_SHARE}/wallpapers/${THEME_ID}-Blue/contents/images/3840x2160.png"
         kwriteconfig6 --file kdeglobals --group Sounds --key Theme "$THEME_ID"
         kwriteconfig6 --file kwinrc --group TabBox --key LayoutName plasma2000
-        echo "  [ok] Applied Win2000 QML Splash Screen, Lock Screen, Logout Screen, Alt+Tab switcher (plasma2000), and Sound Theme ($THEME_ID)"
+        kwriteconfig6 --file krunnerrc --group General --key FreeFloating true
+        echo "  [ok] Applied Win2000 QML Splash Screen, Lock Screen, Logout Screen, Floating KRunner, Alt+Tab switcher (plasma2000), and Sound Theme ($THEME_ID)"
 
         kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library org.kde.breeze
         kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme Breeze

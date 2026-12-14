@@ -82,7 +82,7 @@ def _gtk3_css(c: dict[str, str]) -> str:
     border-radius: 0px;
     -gtk-icon-shadow: none;
     text-shadow: none;
-    outline-radius: 0px;
+    -gtk-outline-radius: 0px;
 }}
 
 /* Eliminate blurry GTK CSD window & popup menu shadows and rounded corners globally

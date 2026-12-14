@@ -67,15 +67,15 @@ KWin.TabBoxSwitcher {{
         mainItem: Item {{
             id: dialogMainItem
 
-            readonly property int iconSize: 36
-            readonly property int cellSize: 52
+            readonly property int iconSize: 32
+            readonly property int cellSize: 44
             readonly property int maxCols: 7
             readonly property int itemCount: Math.max(1, tabBox.model.rowCount())
             readonly property int cols: Math.min(maxCols, Math.max(4, itemCount))
             readonly property int rows: Math.max(1, Math.ceil(itemCount / maxCols))
 
-            width: Math.max(360, cols * cellSize + 36)
-            height: rows * cellSize + 68
+            width: Math.max(332, cols * cellSize + 32)
+            height: rows * cellSize + 60
 
             // Classic Windows 2000 2px raised outer dialog box (#D4D0C8)
             Rectangle {{
@@ -139,8 +139,9 @@ KWin.TabBoxSwitcher {{
                             width: dialogMainItem.iconSize
                             height: dialogMainItem.iconSize
                             source: model.icon
+                            smooth: false
                             animated: false
-                            roundToIconSize: false
+                            roundToIconSize: true
                         }}
 
                         MouseArea {{
@@ -160,7 +161,7 @@ KWin.TabBoxSwitcher {{
                 // Authentic Windows 2000 sunken 1px etched status well displaying the selected window title
                 Item {{
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: 24
 
                     Rectangle {{ anchors.fill: parent; color: cFace }}
                     // Sunken 1px bevel (#808080 TL / #FFFFFF BR)
@@ -177,7 +178,7 @@ KWin.TabBoxSwitcher {{
                         color: cText
                         font.family: "Liberation Sans"
                         font.pixelSize: 12
-                        font.bold: true
+                        font.bold: false
                         elide: Text.ElideMiddle
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignLeft

@@ -965,6 +965,39 @@ def generate_icons(tokens: dict[str, Any], out_root: Path = DIST_DIR) -> Path:
         fallback_svg=_svg_windows_update_tray(),
     )
 
+    # 7b. Authentic Win98/2000 OSD, KRunner & Polkit symbolic aliases (prevents Breeze monochrome fallback)
+    for vol_name in ("audio-volume-high", "audio-volume-medium", "audio-volume-low", "audio-volume-muted"):
+        _install_icon(
+            icon_dir,
+            ["status", "actions"],
+            [f"{vol_name}-symbolic"],
+            [("SE98", "status", vol_name), ("Redmond97", "panel", vol_name)],
+        )
+    _install_icon(
+        icon_dir,
+        ["status", "actions"],
+        ["dialog-password", "dialog-password-symbolic"],
+        [("SE98", "status", "dialog-password"), ("Redmond97", "status", "dialog-password")],
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["system-run-symbolic"],
+        [("SE98", "actions", "system-run"), ("Redmond97", "actions", "system-run")],
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["edit-find-symbolic", "search-symbolic"],
+        [("SE98", "actions", "edit-find"), ("Redmond97", "actions", "edit-find")],
+    )
+    _install_icon(
+        icon_dir,
+        ["actions"],
+        ["configure-symbolic"],
+        [("SE98", "actions", "configure"), ("Redmond97", "actions", "configure")],
+    )
+
     # 8. Legitimate gap / pure UI-chrome SVG primitives (no equivalent exists in ClassicOS2000/Redmond97/SE98)
     chrome_svgs = {
         # No real hidden-files icon exists in ClassicOS2000 / Redmond97 / SE98

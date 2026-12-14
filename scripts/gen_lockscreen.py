@@ -486,4 +486,126 @@ Rectangle {{
 }}
 """
     write_text(ls_dir / "LockScreen.qml", lockscreen_qml)
+
+    lock_osd_qml = f"""import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+Item {{
+    id: osd
+    objectName: "onScreenDisplay"
+    visible: false
+
+    property int timeout: 1800
+    property var osdValue: 0
+    property int osdMaxValue: 100
+    property string osdAdditionalText: ""
+    property string icon: ""
+    property bool showingProgress: false
+
+    readonly property color cFace: "{c["face"]}"
+    readonly property color cHighlight: "{c["bevelHighlight"]}"
+    readonly property color cLight: "{c["bevelLight"]}"
+    readonly property color cShadow: "{c["bevelShadow"]}"
+    readonly property color cDark: "{c["bevelDark"]}"
+    readonly property color cNavy: "{c["selectionBg"]}"
+    readonly property color cText: "{c["text"]}"
+
+    width: Math.max(248, osdRow.implicitWidth + 24)
+    height: 46
+
+    function show() {{
+        osd.visible = true;
+        hideAnimation.restart();
+    }}
+
+    // Classic Win2000 2px raised OSD dialog box
+    Rectangle {{ anchors.fill: parent; color: osd.cFace }}
+    Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: osd.cLight }}
+    Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 1; color: osd.cLight }}
+    Rectangle {{ anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: osd.cDark }}
+    Rectangle {{ anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1; color: osd.cDark }}
+    Rectangle {{ x: 1; y: 1; width: parent.width - 2; height: 1; color: osd.cHighlight }}
+    Rectangle {{ x: 1; y: 1; width: 1; height: parent.height - 2; color: osd.cHighlight }}
+    Rectangle {{ x: 1; y: parent.height - 2; width: parent.width - 2; height: 1; color: osd.cShadow }}
+    Rectangle {{ x: parent.width - 2; y: 1; width: 1; height: parent.height - 2; color: osd.cShadow }}
+
+    RowLayout {{
+        id: osdRow
+        anchors.fill: parent
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        spacing: 10
+
+        Kirigami.Icon {{
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
+            source: osd.icon
+            smooth: false
+            animated: false
+            visible: valid
+        }}
+
+        // Segmented Win2000 cobalt progress trough
+        Item {{
+            visible: osd.showingProgress
+            Layout.fillWidth: true
+            Layout.preferredWidth: 150
+            Layout.preferredHeight: 16
+            Rectangle {{ anchors.fill: parent; color: osd.cFace }}
+            Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: osd.cShadow }}
+            Rectangle {{ anchors.top: parent.top; anchors.left: parent.left; anchors.bottom: parent.bottom; width: 1; color: osd.cShadow }}
+            Rectangle {{ anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: osd.cHighlight }}
+            Rectangle {{ anchors.top: parent.top; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 1; color: osd.cHighlight }}
+
+            Row {{
+                anchors.fill: parent
+                anchors.margins: 2
+                spacing: 2
+                clip: true
+                readonly property real ratio: Math.max(0, Math.min(1, Number(osd.osdValue) / Math.max(1, osd.osdMaxValue)))
+                readonly property int maxBlocks: Math.max(1, Math.floor((width + 2) / 10))
+                readonly property int activeBlocks: Math.round(ratio * maxBlocks)
+                Repeater {{
+                    model: parent.activeBlocks
+                    delegate: Rectangle {{
+                        width: 8
+                        height: parent.height
+                        color: osd.cNavy
+                    }}
+                }}
+            }}
+        }}
+
+        Text {{
+            text: osd.showingProgress ? (Math.round(Number(osd.osdValue)) + "%") : String(osd.osdValue || osd.osdAdditionalText || "")
+            color: osd.cText
+            font.family: "Liberation Sans"
+            font.pixelSize: 12
+            Layout.alignment: Qt.AlignVCenter
+        }}
+    }}
+
+    SequentialAnimation {{
+        id: hideAnimation
+        PauseAnimation {{ duration: osd.timeout }}
+        NumberAnimation {{
+            target: osd
+            property: "opacity"
+            from: 1
+            to: 0
+            duration: 180
+        }}
+        ScriptAction {{
+            script: {{
+                osd.visible = false;
+                osd.opacity = 1;
+                osd.icon = "";
+                osd.osdValue = 0;
+            }}
+        }}
+    }}
+}}
+"""
+    write_text(ls_dir / "LockOsd.qml", lock_osd_qml)
     return ls_dir
