@@ -607,6 +607,10 @@ if [[ "$DO_FIREFOX" == true ]]; then
 // Plasma2000 start
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 user_pref("browser.tabs.inTitlebar", 0);
+user_pref("browser.compactmode.show", true);
+user_pref("browser.uidensity", 1);
+user_pref("widget.gtk.overlay-scrollbars.enabled", false);
+user_pref("widget.non-native-theme.scrollbar.style", 4);
 // Plasma2000 end
 FFEOF
                     echo "  [ok] Installed Firefox userChrome.css + user.js -> $prof"
