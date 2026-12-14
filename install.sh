@@ -14,6 +14,7 @@ DO_APPLY=false
 DO_APPLY_LAYOUT=false
 DO_RESTART_SHELL=false
 DO_FIREFOX=false
+DO_DISCORD=false
 DO_NATIVE_FRAMES=false
 NATIVE_FRAME_APPS="discord,steam,spotify,slack"
 DO_SYSTEM=false
@@ -31,6 +32,8 @@ Options:
   --apply-layout           Same as --apply, plus applies the classic docked Win2000 taskbar layout
   --restart-shell          Restart plasmashell after applying so cached panel widgets/icons reload
   --firefox                Also install Firefox userChrome.css into detected Firefox profile(s)
+  --discord                Also install Plasma2000 Classic & Slate Night themes into detected
+                           Vesktop / Vencord / Equibop / BetterDiscord directories
   --native-frames[=APPS]   Add KWin Window Rules forcing native Plasma2000 frames on frameless
                            Electron/CEF apps (default: discord,steam,spotify,slack)
   --system                 Install system-wide SDDM login theme & Plymouth boot splash (requires sudo)
@@ -57,6 +60,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --firefox)
             DO_FIREFOX=true
+            shift
+            ;;
+        --discord)
+            DO_DISCORD=true
             shift
             ;;
         --native-frames)
@@ -338,6 +345,31 @@ if [[ "$DO_UNINSTALL" == true ]]; then
     rm -rf "$HOME/.antigravity-ide/extensions/plasma2000-theme"
     rm -rf "$HOME/.vscode/extensions/plasma2000-theme"
     rm -rf "$HOME/.vscode-oss/extensions/plasma2000-theme"
+    for dc_root in \
+        "$CONFIG_HOME/vesktop" \
+        "$HOME/.var/app/dev.vencord.Vesktop/config/vesktop" \
+        "$CONFIG_HOME/Vencord" \
+        "$CONFIG_HOME/Equibop" \
+        "$HOME/.var/app/io.github.equicord.equibop/config/Equibop" \
+        "$CONFIG_HOME/BetterDiscord"; do
+        rm -f "$dc_root/themes/Plasma2000-Classic.theme.css" "$dc_root/themes/Plasma2000-SlateNight.theme.css"
+        if [[ -f "$dc_root/settings/settings.json" ]]; then
+            python3 - "$dc_root/settings/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+try:
+    data = json.loads(p.read_text(encoding="utf-8"))
+except Exception:
+    sys.exit(0)
+if isinstance(data, dict) and isinstance(data.get("enabledThemes"), list):
+    new_themes = [t for t in data["enabledThemes"] if t not in ("Plasma2000-Classic.theme.css", "Plasma2000-SlateNight.theme.css")]
+    if new_themes != data["enabledThemes"]:
+        data["enabledThemes"] = new_themes
+        p.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
+PY
+        fi
+    done
     manage_kwin_native_frames remove
     echo "Uninstalled Plasma2000 cleanly."
     exit 0
@@ -557,6 +589,70 @@ FFEOF
     done
     if [[ "$ff_installed" == false ]]; then
         echo "  [info] No default Firefox profile found automatically. Copy dist/apps/firefox/userChrome.css into <profile>/chrome/."
+    fi
+fi
+
+# Optional Discord / Vesktop / Vencord / BetterDiscord .theme.css installation
+if [[ "$DO_DISCORD" == true ]]; then
+    dc_installed=false
+    for dc_root in \
+        "$CONFIG_HOME/vesktop" \
+        "$HOME/.var/app/dev.vencord.Vesktop/config/vesktop" \
+        "$CONFIG_HOME/Vencord" \
+        "$CONFIG_HOME/Equibop" \
+        "$HOME/.var/app/io.github.equicord.equibop/config/Equibop" \
+        "$CONFIG_HOME/BetterDiscord"; do
+        if [[ -d "$dc_root" ]]; then
+            mkdir -p "$dc_root/themes"
+            cp -f "$DIST_DIR/apps/discord/Plasma2000-Classic.theme.css" "$dc_root/themes/"
+            cp -f "$DIST_DIR/apps/discord/Plasma2000-SlateNight.theme.css" "$dc_root/themes/"
+            if [[ -f "$dc_root/settings/settings.json" ]]; then
+                python3 - "$dc_root/settings/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+try:
+    data = json.loads(p.read_text(encoding="utf-8"))
+except Exception:
+    sys.exit(0)
+if isinstance(data, dict):
+    enabled = data.get("enabledThemes")
+    if not isinstance(enabled, list):
+        enabled = []
+    if "Plasma2000-Classic.theme.css" not in enabled and "Plasma2000-SlateNight.theme.css" not in enabled:
+        enabled.append("Plasma2000-Classic.theme.css")
+    data["enabledThemes"] = enabled
+    if "nativeTitleBar" in data:
+        data["nativeTitleBar"] = True
+    p.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
+PY
+            fi
+            # Enable native KWin titlebar & sharp 0px corners on Vesktop / Equibop
+            if [[ "$(basename "$dc_root")" == "vesktop" || "$(basename "$dc_root")" == "Equibop" ]]; then
+                python3 - "$dc_root/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = {}
+if p.exists():
+    try:
+        loaded = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            data = loaded
+    except Exception:
+        pass
+data["nativeTitleBar"] = True
+data["enableRoundedCorners"] = False
+data["enableShadow"] = False
+p.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
+PY
+            fi
+            echo "  [ok] Installed Discord themes (Classic + SlateNight) -> $dc_root/themes"
+            dc_installed=true
+        fi
+    done
+    if [[ "$dc_installed" == false ]]; then
+        echo "  [info] No Vesktop/Vencord/Equibop/BetterDiscord directory found. Copy dist/apps/discord/*.theme.css into your client's themes/ folder."
     fi
 fi
 

@@ -16,6 +16,7 @@ from gen_boot_login import generate_boot_login
 from gen_colors import generate_color_scheme
 from gen_cursors import generate_cursors
 from gen_desktop_override import generate_desktop_override
+from gen_discord import generate_discord
 from gen_firefox import generate_firefox
 from gen_gtk import generate_gtk
 from gen_icons import generate_icons
@@ -100,6 +101,9 @@ def build(variant: str = "light", clean: bool = False) -> None:
 
     ff_dir = generate_firefox(tokens, DIST_DIR)
     print(f"  [ok] Firefox pack:   {ff_dir.relative_to(DIST_DIR)}")
+
+    discord_dir = generate_discord(tokens, DIST_DIR)
+    print(f"  [ok] Discord pack:   {discord_dir.relative_to(DIST_DIR)} (Classic + SlateNight)")
 
     print("Build complete.")
 
