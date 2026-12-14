@@ -141,6 +141,10 @@ All colors and chrome metrics live in [`tokens/plasma2000-light.json`](tokens/pl
 ./install.sh --apply --restart-shell
 ```
 
+## Support
+
+Like this project? [Toss me a tip over at Ko-fi](https://ko-fi.com/pargee) — any support is appreciated! ☕
+
 ## License
 
 Licensed under **GPL-3.0-or-later** — see [LICENSE](LICENSE) for details.
