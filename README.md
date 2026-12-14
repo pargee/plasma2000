@@ -102,6 +102,7 @@ This removes all user-local Plasma2000 files (including `~/.config/gtk-3.0/gtk.c
 | `--apply-layout` | Same as `--apply`, plus applies the classic docked Win2000 taskbar layout (`Start`, `Quick Launch`, `Task Manager`, `Sunken Tray + Clock`) |
 | `--restart-shell` | Cleanly restarts `plasma-plasmashell.service` so updated panel widgets, tray well, and icons reload immediately |
 | `--firefox` | Installs `userChrome.css` and enables native titlebars (`browser.tabs.inTitlebar = 0`) in detected Firefox profiles |
+| `--discord` | Installs `Plasma2000-Classic.theme.css` and `Plasma2000-SlateNight.theme.css` into detected Vesktop / Vencord / Equibop / BetterDiscord `themes/` directories |
 | `--native-frames[=APPS]` | Adds KWin Window Rules (`~/.config/kwinrulesrc`) forcing native Plasma2000 frames on frameless Electron/CEF apps (default: `discord,steam,spotify,slack`; preserves existing user rules and removes cleanly on `--uninstall`) |
 | `--system` | Installs SDDM login theme (`/usr/share/sddm/themes/Plasma2000`) and Plymouth boot splash (`/usr/share/plymouth/themes/plasma2000`) *(requires `sudo`)* |
 | `--skip-build` | Installs from existing `dist/` without re-running `scripts/build.py` |
@@ -127,6 +128,7 @@ scripts/
   gen_kvantum.py             # Kvantum Qt6 theme + Dolphin & Konsole 2px sunken viewport QSS
   gen_gtk.py                 # Squared 3D beveled GTK 3 & GTK 4 CSS
   gen_firefox.py             # Firefox 130+ Win2000 userChrome.css pack
+  gen_discord.py             # Vesktop / Vencord / BetterDiscord Classic + Slate Night .theme.css pack
   gen_terminals.py           # Ghostty, Konsole & Alacritty palettes
   gen_vscode.py              # VS Code / Antigravity IDE color theme extension
   gen_wallpapers.py          # 4K procedural Win2000 wallpapers
@@ -153,6 +155,7 @@ Standalone Plasma 6 widgets and utilities built to match the Plasma2000 aestheti
 
 - **[plasma2000-ai-quota](https://github.com/pargee/plasma2000-ai-quota)** — Windows 2000 System Monitor-styled desktop & taskbar widget tracking ongoing **Antigravity (`agy`)**, **Codex (`codex`)**, and **Claude Code (`claude`)** usage limits, pace ratios, burn rates, and ETAs.
 - **[plasma2000-winamp](https://github.com/pargee/plasma2000-winamp)** — Classic Winamp 2.95 desktop & taskbar WindowShade widget with native **MPRIS2** controls (built for **[Sidra](https://github.com/wimpysworld/sidra)** Apple Music, Firefox, Spotify, VLC), live 19-band **PipeWire FFT spectrum analyzer**, Playlist queue (`PL`), and Apple Music Media Library (`ML`) with Album Cover Grid.
+- **[plasma2000-powertoys](https://github.com/pargee/plasma2000-powertoys)** — Native Windows 2000 desk-accessory widget pack with selective install (`--only`): **System Monitor** (CPU/GPU/RAM/VRAM/LAN), **Markdown Notepad**, **Local Dev Ports**, **Retro Weather** (Open-Meteo), and **Workstation Timer / Pomodoro**.
 
 ## Support
 
