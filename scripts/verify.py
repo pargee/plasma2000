@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,6 +48,89 @@ def check_qml_syntax_markers() -> list[str]:
         if "{{" in text or "}}" in text:
             errors.append(f"Stray template braces in {p.relative_to(DIST)}")
     print(f"  [ok] Checked {len(qml_files)} QML files for template integrity")
+    return errors
+
+
+def _strip_qml_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"(?<!:)//[^\n]*", "", text)
+    return text
+
+
+def _iter_qml_blocks(text: str, type_name: str) -> list[tuple[int, str]]:
+    blocks: list[tuple[int, str]] = []
+    pattern = re.compile(rf"\b{re.escape(type_name)}\s*\{{")
+    for match in pattern.finditer(text):
+        start_brace = match.end() - 1
+        depth = 0
+        end_idx = None
+        for idx in range(start_brace, len(text)):
+            ch = text[idx]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end_idx = idx + 1
+                    break
+        if end_idx is not None:
+            line_no = text.count("\n", 0, match.start()) + 1
+            blocks.append((line_no, text[match.start() : end_idx]))
+    return blocks
+
+
+def check_runtime_hygiene() -> list[str]:
+    errors: list[str] = []
+    qml_files = sorted(DIST.rglob("*.qml"))
+    seq_pattern = re.compile(r"\bconnectSource\s*\([^)]*(?:#[a-zA-Z0-9_]+=|\b_?(?:cmd)?[Ss]eq\b)")
+
+    for p in qml_files:
+        raw = p.read_text(encoding="utf-8")
+        cleaned = _strip_qml_comments(raw)
+        rel = p.relative_to(DIST)
+
+        if seq_pattern.search(cleaned):
+            errors.append(
+                f"{rel}: DataSource.connectSource() must not append monotonic #seq= suffixes "
+                "(Plasma retains every unique source name in QQmlPropertyMap)"
+            )
+
+        # Panel / taskbar plasmoids must not run unconditional repeating timers.
+        if rel.parts[:2] == ("plasma", "plasmoids"):
+            for line_no, block in _iter_qml_blocks(cleaned, "Timer"):
+                has_repeat = re.search(r"\brepeat\s*:\s*true\b", block) is not None
+                has_running = re.search(r"\brunning\s*:\s*true\b", block) is not None
+                if has_repeat and has_running:
+                    errors.append(
+                        f"{rel}:{line_no}: unconditional repeating Timer in panel/desktop plasmoid "
+                        "(use declarative QML bindings instead of idle polling)"
+                    )
+
+    # Ensure desktop icon override skips instantiating OpenGL DropShadow when present.
+    delegate = DIST / "plasma/plasmoids/org.kde.desktopcontainment/contents/ui/FolderItemDelegate.qml"
+    if delegate.is_file():
+        cleaned_delegate = _strip_qml_comments(delegate.read_text(encoding="utf-8"))
+        if "iconShadowComponent.createObject(" in cleaned_delegate:
+            errors.append(
+                "FolderItemDelegate.qml still instantiates iconShadowComponent.createObject() "
+                "(skip creating unused OpenGL icon shadows)"
+            )
+
+    # Syntax-check generated QML files when qmllint is installed.
+    qmllint = shutil.which("qmllint") or ("/usr/lib/qt6/bin/qmllint" if Path("/usr/lib/qt6/bin/qmllint").is_file() else None)
+    if qmllint and qml_files:
+        proc = subprocess.run(
+            [qmllint, *[str(p) for p in qml_files]],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+            if re.search(r"\bError:|Syntax error", line, re.IGNORECASE):
+                errors.append(f"qmllint: {line.strip()}")
+
+    print(f"  [ok] Checked {len(qml_files)} QML files for Plasma 6 runtime hygiene")
     return errors
 
 
@@ -298,6 +382,7 @@ def main() -> int:
     errors: list[str] = []
     errors.extend(check_json_manifests())
     errors.extend(check_qml_syntax_markers())
+    errors.extend(check_runtime_hygiene())
     errors.extend(check_icon_theme())
     errors.extend(check_hourglass())
     errors.extend(check_offscreen_qml(args.out))
