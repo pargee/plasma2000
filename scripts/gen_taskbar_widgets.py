@@ -109,9 +109,7 @@ PlasmoidItem {{
                 qlRoot.desktopShown = false;
                 qlRoot.minimizedClients = [];
             }}
-            boldSyncTimer.restart();
         }}
-        onCountChanged: boldSyncTimer.restart()
     }}
 
     function toggleShowDesktop() {{
@@ -149,75 +147,40 @@ PlasmoidItem {{
         }}
     }}
 
-    // Authentic Win2000 bold label on the currently active taskbar button
-    function setDescendantLabelsBold(node, isActive, depth) {{
-        if (!node || depth > 4) return;
-        try {{
-            if (node.font !== undefined && node.text !== undefined && String(node.text).length > 0) {{
-                if (node.font.bold !== isActive) {{
-                    node.font.bold = isActive;
+    // Watch Task Manager delegates only when the panel or task list changes.
+    // Frame prefixes update the corresponding labels directly on focus changes.
+    Instantiator {{
+        model: {{
+            const targets = [];
+            const row = qlRoot.parent?.parent;
+            if (!row) return targets;
+            for (const box of row.children) {{
+                const manager = box.applet;
+                if (manager?.plasmoid?.pluginName !== "org.kde.plasma.taskmanager") continue;
+                if (!manager.taskList) continue;
+                for (const button of manager.taskList.children) {{
+                    let frame = null;
+                    let label = null;
+                    // In QML, "in" reads the property and would make the model
+                    // depend on the font that its own delegate updates.
+                    for (const part of button.children) {{
+                        if (part.imagePath === "widgets/tasks") frame = part;
+                        if (part.hasOwnProperty("font") && part.hasOwnProperty("text")) label = part;
+                    }}
+                    // Preserve the previous last-match behavior. Plasma 6.8 adds a group
+                    // overlay with the same SVG and no prefix, leaving the label regular.
+                    if (label && frame?.hasOwnProperty("prefix")) targets.push({{label, frame}});
                 }}
             }}
-            var kids = node.children;
-            if (!kids) return;
-            for (var i = 0; i < kids.length; i++) {{
-                setDescendantLabelsBold(kids[i], isActive, depth + 1);
-            }}
-        }} catch (e) {{}}
+            return targets;
+        }}
+        delegate: Binding {{
+            required property var modelData
+            target: modelData.label
+            property: "font.bold"
+            value: String(modelData.frame?.prefix ?? "").includes("focus")
+        }}
     }}
-
-    function walkTaskFrames(item, depth) {{
-        if (!item || depth > 16) return;
-        try {{
-            if (item.imagePath && String(item.imagePath) === "widgets/tasks") {{
-                var pfx = String(item.prefix || "");
-                var isActive = (pfx.indexOf("focus") !== -1);
-                setDescendantLabelsBold(item, isActive, 0);
-                if (item.parent) {{
-                    setDescendantLabelsBold(item.parent, isActive, 0);
-                }}
-                return;
-            }}
-            var kids = item.children;
-            if (!kids) return;
-            for (var i = 0; i < kids.length; i++) {{
-                walkTaskFrames(kids[i], depth + 1);
-            }}
-        }} catch (e) {{}}
-    }}
-
-    function syncActiveTaskBold() {{
-        try {{
-            var anc = qlRoot.parent;
-            var bestRow = null;
-            for (var up = 0; up < 8 && anc; up++) {{
-                if (anc.children && anc.children.length >= 4 && anc.width > 400) {{
-                    bestRow = anc;
-                    break;
-                }}
-                anc = anc.parent;
-            }}
-            if (bestRow) {{
-                walkTaskFrames(bestRow, 0);
-            }}
-        }} catch (e) {{}}
-    }}
-
-    Timer {{
-        id: boldSyncTimer
-        interval: 60
-        repeat: false
-        onTriggered: qlRoot.syncActiveTaskBold()
-    }}
-
-    Timer {{
-        interval: 1000
-        running: true
-        repeat: true
-        onTriggered: qlRoot.syncActiveTaskBold()
-    }}
-
-    Component.onCompleted: boldSyncTimer.restart()
 
     Kicker.SimpleFavoritesModel {{
         id: quickApps
@@ -397,75 +360,35 @@ PlasmoidItem {{
         Layout.maximumWidth: 6
         Layout.fillHeight: true
 
-        property real wellX: 4
-        property real wellWidth: 0
-        property bool wellActive: wellWidth > 24
-
-        function updateTrayWell() {{
-            try {{
-                // Walk up until we find the horizontal panel applet row containing our AppletContainer
-                var container = tdRoot;
-                var row = null;
-                var cur = tdRoot.parent;
-                for (var up = 0; up < 8 && cur; up++) {{
-                    if (cur.children && cur.children.length >= 4 && cur.width > 400) {{
-                        row = cur;
-                        break;
-                    }}
-                    container = cur;
-                    cur = cur.parent;
-                }}
-                if (!row || !container) {{
-                    wellWidth = 0;
-                    return;
+        // Track the row's children, visibility and geometry through QML bindings.
+        // The border is outside the layout, so changing it never resizes the applets.
+        readonly property rect well: {{
+            const empty = Qt.rect(0, 0, 0, 0);
+            let container = tdRoot;
+            for (let up = 0; up < 8 && container.parent; ++up) {{
+                const row = container.parent;
+                if (row.width <= 400 || row.children.length < 4) {{
+                    container = row;
+                    continue;
                 }}
 
-                var myRight = container.x + container.width;
-                var minX = 1e9;
-                var maxX = -1e9;
-                var kids = row.children;
-                for (var i = 0; i < kids.length; i++) {{
-                    var ch = kids[i];
-                    if (!ch || !ch.visible || ch === container || ch.width <= 1) continue;
-                    // Only wrap visible panel widgets positioned to our right (System Tray + Digital Clock)
-                    if (ch.x >= myRight - 4) {{
-                        if (ch.x < minX) minX = ch.x;
-                        if (ch.x + ch.width > maxX) maxX = ch.x + ch.width;
-                    }}
+                const myRight = container.x + container.width;
+                let minX = Infinity;
+                let maxX = -Infinity;
+                for (const child of row.children) {{
+                    if (child === container || !child.visible || child.x < myRight - 4 || child.width <= 1) continue;
+                    minX = Math.min(minX, child.x);
+                    maxX = Math.max(maxX, child.x + child.width);
                 }}
+                if (maxX <= minX + 16) return empty;
 
-                if (maxX > minX + 16) {{
-                    var localLeft = tdItem.mapFromItem(row, minX, 0).x;
-                    var localRight = tdItem.mapFromItem(row, maxX, 0).x;
-                    // Inset cleanly around tray + clock with 2px Win2000 putty margin on all 4 sides
-                    wellX = Math.round(localLeft) - 2;
-                    wellWidth = Math.round(localRight - localLeft) + 2;
-                }} else {{
-                    wellWidth = 0;
-                }}
-            }} catch (e) {{
-                wellWidth = 0;
+                const left = tdItem.mapFromItem(row, minX, 0).x;
+                const right = tdItem.mapFromItem(row, maxX, 0).x;
+                return Qt.rect(Math.round(left) - 2, 3, Math.round(right - left) + 2, Math.max(16, height - 5));
             }}
+            return empty;
         }}
-
-        Component.onCompleted: wellTimer.restart()
-        onWidthChanged: wellTimer.restart()
-        onHeightChanged: wellTimer.restart()
-
-        Timer {{
-            id: wellTimer
-            interval: 100
-            repeat: false
-            onTriggered: tdItem.updateTrayWell()
-        }}
-
-        // Lightweight periodic refresh so tray icon count or clock width changes stay pixel-locked
-        Timer {{
-            interval: 800
-            running: true
-            repeat: true
-            onTriggered: tdItem.updateTrayWell()
-        }}
+        readonly property bool wellActive: well.width > 24
 
         // Fallback: crisp 2px etched vertical separator if placed without tray/clock to its right
         Rectangle {{
@@ -486,10 +409,10 @@ PlasmoidItem {{
             visible: tdItem.wellActive
             enabled: false
             z: 99
-            x: tdItem.wellX
-            y: 3
-            width: tdItem.wellWidth
-            height: Math.max(16, parent.height - 5)
+            x: tdItem.well.x
+            y: tdItem.well.y
+            width: tdItem.well.width
+            height: tdItem.well.height
 
             // Top sunken shadow (#808080)
             Rectangle {{
