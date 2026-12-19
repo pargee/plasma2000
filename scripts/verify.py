@@ -5,7 +5,8 @@ Validates:
   1. All JSON manifests under dist/ parse cleanly
   2. All generated QML files under dist/ have zero stray template braces ({{ / }})
   3. Icon theme uses real multi-size PNGs when classic themes are installed
-  4. SDDM, LockScreen, LockOsd, Shut Down, Log Off, and Splash QML files render
+  4. Both KWin launch effect packages and the monochrome hourglass are present
+  5. SDDM, LockScreen, LockOsd, Shut Down, Log Off, and Splash QML files render
      cleanly offscreen via `qml6` (when available), saving preview PNGs with --out.
 """
 
@@ -58,6 +59,27 @@ def check_icon_theme() -> list[str]:
     svg_files = sorted(p.relative_to(icon_dir) for p in icon_dir.rglob("*.svg"))
     print(f"  [ok] Icon theme: {png_count} real PNGs, {len(svg_files)} SVGs")
     return errors
+
+
+def check_hourglass() -> list[str]:
+    from PIL import Image
+
+    effects = DIST / "kwin/effects"
+    for name, entry in (("plasma2000hourglass", "code/main.js"), ("plasma2000appstarting", "ui/main.qml")):
+        package = effects / name
+        if not (package / "metadata.json").is_file() or not (package / "contents" / entry).is_file():
+            return [f"Incomplete launch effect package: {name}"]
+    path = effects / "plasma2000appstarting/contents/ui/hourglass.png"
+    try:
+        with Image.open(path) as image:
+            palette = image.convert("RGBA").getcolors(maxcolors=3)
+            expected = {(0, 0, 0, 0), (0, 0, 0, 255), (255, 255, 255, 255)}
+            if image.size != (10, 17) or {color for _, color in palette or []} != expected:
+                return ["Expected a transparent 10×17 black-and-white launch hourglass"]
+    except OSError as exc:
+        return [f"Unable to read launch hourglass: {exc}"]
+    print("  [ok] KWin launch effects and monochrome hourglass")
+    return []
 
 
 def check_offscreen_qml(out_dir: Path | None) -> list[str]:
@@ -277,6 +299,7 @@ def main() -> int:
     errors.extend(check_json_manifests())
     errors.extend(check_qml_syntax_markers())
     errors.extend(check_icon_theme())
+    errors.extend(check_hourglass())
     errors.extend(check_offscreen_qml(args.out))
 
     if errors:

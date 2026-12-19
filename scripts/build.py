@@ -19,6 +19,7 @@ from gen_desktop_override import generate_desktop_override
 from gen_discord import generate_discord
 from gen_firefox import generate_firefox
 from gen_gtk import generate_gtk
+from gen_hourglass import generate_hourglass
 from gen_icons import generate_icons
 from gen_kvantum import generate_kvantum
 from gen_lockscreen import generate_lockscreen
@@ -66,6 +67,9 @@ def build(variant: str = "light", clean: bool = False) -> None:
 
     cur_dir = generate_cursors(tokens, DIST_DIR)
     print(f"  [ok] Cursor theme:   {cur_dir.relative_to(DIST_DIR)}")
+
+    effects_dir = generate_hourglass(tokens, DIST_DIR)
+    print(f"  [ok] Hourglass:      {effects_dir.relative_to(DIST_DIR)}")
 
     wp_dirs = generate_wallpapers(tokens, DIST_DIR)
     print(f"  [ok] Wallpapers:     {len(wp_dirs)} packages (4K 3840x2160)")

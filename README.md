@@ -67,6 +67,17 @@ cd plasma2000
 ./install.sh --apply --native-frames=discord,spotify --restart-shell
 ```
 
+On Plasma 6 Wayland, `--apply` replaces the bouncing launch icon with a pixel-art recreation of the small black-and-white **Working in Background** hourglass beside the pointer. It disappears when the app finishes starting or after five seconds. Apps that skip launch notifications won’t show it. Taskbar feedback and app-controlled cursors keep their existing behavior.
+
+To update just the launch indicator on an existing Plasma2000 installation, run the following from the project directory.
+
+```bash
+python3 scripts/build.py
+bash scripts/install_hourglass.sh apply
+```
+
+Run `bash scripts/install_hourglass.sh remove` to restore the previous launch feedback without removing the theme.
+
 ### 3. Optional System-Wide SDDM & Plymouth Themes
 
 ```bash
@@ -102,7 +113,7 @@ This removes all user-local Plasma2000 files (including `~/.config/gtk-3.0/gtk.c
 
 | Flag | Description |
 |---|---|
-| `--apply` | Build, install, and apply colors, Aurorae, Kvantum, Plasma style, icons, cursors, fonts, GTK 3/4, Dolphin/Konsole inset chrome, Alt+Tab, Splash, Lock Screen wallpaper, and sounds |
+| `--apply` | Build, install, and apply colors, Aurorae, Kvantum, Plasma style, icons, cursors, launch hourglass, fonts, GTK 3/4, Dolphin/Konsole inset chrome, Alt+Tab, Splash, Lock Screen wallpaper, and sounds |
 | `--apply-layout` | Same as `--apply`, plus applies the classic docked Win2000 taskbar layout (`Start`, `Quick Launch`, `Task Manager`, `Sunken Tray + Clock`) |
 | `--restart-shell` | Cleanly restarts `plasma-plasmashell.service` so updated panel widgets, tray well, and icons reload immediately |
 | `--firefox` | Installs `userChrome.css` and enables native titlebars (`browser.tabs.inTitlebar = 0`) in detected Firefox profiles |
@@ -129,6 +140,7 @@ scripts/
   gen_desktop_override.py    # Shadow-free 32px desktop icon containment override
   gen_icons.py               # Surgical 16-bit Win2000 icon overlay (Start, tray, Dolphin, Konsole, Control Panel)
   gen_cursors.py             # Crisp Win2000 cursor pack
+  gen_hourglass.py           # KWin launch indicator with a small monochrome hourglass
   gen_kvantum.py             # Kvantum Qt6 theme + Dolphin & Konsole 2px sunken viewport QSS
   gen_gtk.py                 # Squared 3D beveled GTK 3 & GTK 4 CSS
   gen_firefox.py             # Firefox 130+ Win2000 userChrome.css pack

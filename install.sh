@@ -28,7 +28,7 @@ Usage: ./install.sh [options]
 Options:
   --apply                  Install and apply Plasma2000 colors, Plasma style, icons, Aurorae,
                            Start menu, Quick Launch, Alt+Tab switcher, Splash Screen, Sound Theme,
-                           Kvantum, GTK 3/4, and Win2000 Slate Blue wallpaper
+                           launch hourglass, Kvantum, GTK 3/4, and Win2000 Slate Blue wallpaper
   --apply-layout           Same as --apply, plus applies the classic docked Win2000 taskbar layout
   --restart-shell          Restart plasmashell after applying so cached panel widgets/icons reload
   --firefox                Also install Firefox userChrome.css into detected Firefox profile(s)
@@ -314,6 +314,7 @@ PY
 
 if [[ "$DO_UNINSTALL" == true ]]; then
     echo "Removing Plasma2000 (and legacy Plasma98) from $LOCAL_SHARE and $CONFIG_HOME ..."
+    bash "$ROOT_DIR/scripts/install_hourglass.sh" remove
     cleanup_legacy_plasma98
     rm -f  "$LOCAL_SHARE/color-schemes/${THEME_ID}.colors"
     rm -rf "$LOCAL_SHARE/aurorae/themes/${THEME_ID}"
@@ -503,6 +504,12 @@ fi
 if [[ -d "$DIST_DIR/kwin/tabbox/plasma2000" ]]; then
     rm -rf "$LOCAL_SHARE/kwin/tabbox/plasma2000"
     cp -r "$DIST_DIR/kwin/tabbox/plasma2000" "$LOCAL_SHARE/kwin/tabbox/"
+fi
+
+if [[ "$DO_APPLY" == true ]]; then
+    bash "$ROOT_DIR/scripts/install_hourglass.sh" apply
+else
+    bash "$ROOT_DIR/scripts/install_hourglass.sh" install
 fi
 
 if [[ -d "$DIST_DIR/sounds/${THEME_ID}" ]]; then
