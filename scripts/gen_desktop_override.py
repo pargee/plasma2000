@@ -6,6 +6,7 @@ desktop background without modern blurred black DropShadow halos behind icons or
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -35,15 +36,12 @@ def generate_desktop_override(tokens: dict[str, Any], out_root: Path = DIST_DIR)
             "renderShadow: main.isOnRootView && !renaming",
             "renderShadow: false // Plasma2000: authentic crisp Win2000 desktop icon labels",
         )
-        # 2. Skip creating a hidden OpenGL effect for every desktop icon. Keep
-        # the opacity override for Plasma versions with a different loader.
-        src = src.replace(
-            """            Component.onCompleted: {
-                if (Plasmoid.isContainment && main.GridView.view.isRootView && root.GraphicsInfo.api === GraphicsInfo.OpenGL) {
-                    frameLoader.iconShadow = iconShadowComponent.createObject(frameLoader);
-                }
-            }""",
-            "            // Plasma2000: leave frameLoader.iconShadow uninstantiated.",
+        # 2. Skip the allocation even if Plasma changes the loader's guard
+        # or indentation. Preserve any other work in Component.onCompleted.
+        src = re.sub(
+            r"\biconShadowComponent\s*\.\s*createObject\s*\(\s*frameLoader\s*\)",
+            "null /* Plasma2000: leave the icon shadow uninstantiated */",
+            src,
         )
         src = src.replace(
             "opacity: main.isHidden ? 0.3 : 0.6",
