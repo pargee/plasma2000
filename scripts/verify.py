@@ -6,7 +6,8 @@ Validates:
   2. All generated QML files under dist/ have zero stray template braces ({{ / }})
   3. Icon theme uses real multi-size PNGs when classic themes are installed
   4. Both KWin launch effect packages and the monochrome hourglass are present
-  5. SDDM, LockScreen, LockOsd, Shut Down, Log Off, and Splash QML files render
+  5. QML passes the runtime checks and Qt syntax verification when available
+  6. SDDM, LockScreen, LockOsd, Shut Down, Log Off, and Splash QML files render
      cleanly offscreen via `qml6` (when available), saving preview PNGs with --out.
 """
 
@@ -22,6 +23,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from .qml_checks import check_commands, code_only, lint_qml
+else:
+    from qml_checks import check_commands, code_only, lint_qml
+
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 
@@ -36,7 +42,8 @@ def check_json_manifests() -> list[str]:
             json.loads(p.read_text(encoding="utf-8"))
         except Exception as exc:
             errors.append(f"Invalid JSON {p.relative_to(DIST)}: {exc}")
-    print(f"  [ok] Validated {len(json_files)} JSON manifests")
+    if not errors:
+        print(f"  [ok] Validated {len(json_files)} JSON manifests")
     return errors
 
 
@@ -47,90 +54,51 @@ def check_qml_syntax_markers() -> list[str]:
         text = p.read_text(encoding="utf-8")
         if "{{" in text or "}}" in text:
             errors.append(f"Stray template braces in {p.relative_to(DIST)}")
-    print(f"  [ok] Checked {len(qml_files)} QML files for template integrity")
+    if not errors:
+        print(f"  [ok] Checked {len(qml_files)} QML files for template integrity")
     return errors
 
 
-def _strip_qml_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    text = re.sub(r"(?<!:)//[^\n]*", "", text)
-    return text
-
-
-def _iter_qml_blocks(text: str, type_name: str) -> list[tuple[int, str]]:
-    blocks: list[tuple[int, str]] = []
-    pattern = re.compile(rf"\b{re.escape(type_name)}\s*\{{")
-    for match in pattern.finditer(text):
-        start_brace = match.end() - 1
-        depth = 0
-        end_idx = None
-        for idx in range(start_brace, len(text)):
-            ch = text[idx]
-            if ch == "{":
+def idle_timer_lines(code: str) -> list[int]:
+    """Find literal, unconditional timers. Ignore nested handlers and JS objects."""
+    lines = []
+    for timer in re.finditer(r"\bTimer\s*\{", code):
+        depth = 1
+        body = []
+        for char in code[timer.end():]:
+            if char == "{":
                 depth += 1
-            elif ch == "}":
+            elif char == "}":
                 depth -= 1
-                if depth == 0:
-                    end_idx = idx + 1
-                    break
-        if end_idx is not None:
-            line_no = text.count("\n", 0, match.start()) + 1
-            blocks.append((line_no, text[match.start() : end_idx]))
-    return blocks
+            if not depth:
+                break
+            if depth == 1:
+                body.append(char)
+        bindings = re.findall(r"\b(running|repeat)\s*:\s*true[ \t]*(?=;|$)", "".join(body), re.M)
+        if {"running", "repeat"} <= set(bindings):
+            lines.append(code.count("\n", 0, timer.start()) + 1)
+    return lines
 
 
 def check_runtime_hygiene() -> list[str]:
     errors: list[str] = []
     qml_files = sorted(DIST.rglob("*.qml"))
-    seq_pattern = re.compile(r"\bconnectSource\s*\([^)]*(?:#[a-zA-Z0-9_]+=|\b_?(?:cmd)?[Ss]eq\b)")
+    delegate = Path("plasma/plasmoids/org.kde.desktopcontainment/contents/ui/FolderItemDelegate.qml")
+    for path in qml_files:
+        rel = path.relative_to(DIST)
+        raw = path.read_text(encoding="utf-8")
+        errors.extend(check_commands(raw, rel))
+        if rel.parts[:2] != ("plasma", "plasmoids"):
+            continue
+        code = code_only(raw)
+        for line in idle_timer_lines(code):
+            errors.append(f"{rel}:{line}: unconditional repeating Timer in plasmoid")
+        if rel == delegate and re.search(r"\biconShadowComponent\s*\.\s*createObject\s*\(", code):
+            errors.append(f"{rel}: skip creating unused OpenGL icon shadows")
 
-    for p in qml_files:
-        raw = p.read_text(encoding="utf-8")
-        cleaned = _strip_qml_comments(raw)
-        rel = p.relative_to(DIST)
-
-        if seq_pattern.search(cleaned):
-            errors.append(
-                f"{rel}: DataSource.connectSource() must not append monotonic #seq= suffixes "
-                "(Plasma retains every unique source name in QQmlPropertyMap)"
-            )
-
-        # Panel / taskbar plasmoids must not run unconditional repeating timers.
-        if rel.parts[:2] == ("plasma", "plasmoids"):
-            for line_no, block in _iter_qml_blocks(cleaned, "Timer"):
-                has_repeat = re.search(r"\brepeat\s*:\s*true\b", block) is not None
-                has_running = re.search(r"\brunning\s*:\s*true\b", block) is not None
-                if has_repeat and has_running:
-                    errors.append(
-                        f"{rel}:{line_no}: unconditional repeating Timer in panel/desktop plasmoid "
-                        "(use declarative QML bindings instead of idle polling)"
-                    )
-
-    # Ensure desktop icon override skips instantiating OpenGL DropShadow when present.
-    delegate = DIST / "plasma/plasmoids/org.kde.desktopcontainment/contents/ui/FolderItemDelegate.qml"
-    if delegate.is_file():
-        cleaned_delegate = _strip_qml_comments(delegate.read_text(encoding="utf-8"))
-        if "iconShadowComponent.createObject(" in cleaned_delegate:
-            errors.append(
-                "FolderItemDelegate.qml still instantiates iconShadowComponent.createObject() "
-                "(skip creating unused OpenGL icon shadows)"
-            )
-
-    # Syntax-check generated QML files when qmllint is installed.
-    qmllint = shutil.which("qmllint") or ("/usr/lib/qt6/bin/qmllint" if Path("/usr/lib/qt6/bin/qmllint").is_file() else None)
-    if qmllint and qml_files:
-        proc = subprocess.run(
-            [qmllint, *[str(p) for p in qml_files]],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        for line in (proc.stdout + "\n" + proc.stderr).splitlines():
-            if re.search(r"\bError:|Syntax error", line, re.IGNORECASE):
-                errors.append(f"qmllint: {line.strip()}")
-
-    print(f"  [ok] Checked {len(qml_files)} QML files for Plasma 6 runtime hygiene")
+    if not (DIST / delegate).is_file():
+        print("  [skip] No installed Plasma desktop delegate. The regression suite tests a fixture.")
+    errors.extend(lint_qml(qml_files))
     return errors
 
 
@@ -172,12 +140,13 @@ def check_offscreen_qml(out_dir: Path | None) -> list[str]:
         print("  [skip] qml6 not found — skipping offscreen QML render check")
         return []
 
-    errors: list[str] = []
-    tmp_ctx = tempfile.TemporaryDirectory(prefix="plasma2000-verify-")
-    save_dir = out_dir if out_dir is not None else Path(tmp_ctx.name)
-    save_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="plasma2000-verify-") as tmp:
+        return _render_qml(qml6, Path(tmp), out_dir)
 
-    harness_path = Path(tmp_ctx.name) / "verify_harness.qml"
+
+def _render_qml(qml6: str, save_dir: Path, out_dir: Path | None) -> list[str]:
+    errors: list[str] = []
+    harness_path = save_dir / "verify_harness.qml"
     sddm_qml = (DIST / "sddm/themes/Plasma2000/Main.qml").as_uri()
     lock_qml = (DIST / "plasma/look-and-feel/org.plasma2000.desktop/contents/lockscreen/LockScreen.qml").as_uri()
     lock_osd_qml = (DIST / "plasma/look-and-feel/org.plasma2000.desktop/contents/lockscreen/LockOsd.qml").as_uri()
@@ -294,7 +263,7 @@ Window {{
     }}
 
     property int step: 0
-    readonly property string outDir: "{save_dir.as_posix()}"
+    readonly property string outDir: {json.dumps(save_dir.as_posix())}
 
     Timer {{
         id: capTimer
@@ -323,8 +292,9 @@ Window {{
                 return;
             }}
             cur.item.grabToImage(function(res) {{
-                res.saveToFile(win.outDir + "/" + cur.name);
-                console.log("RENDER_OK:" + cur.name);
+                if (!res.saveToFile(win.outDir + "/" + cur.name)) {{
+                    console.error("SAVE_FAIL:" + cur.name);
+                }}
                 win.step = idx + 1;
                 if (win.step >= targets.length) {{
                     capTimer.stop();
@@ -339,33 +309,38 @@ Window {{
 
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env.setdefault("QT_QPA_PLATFORMTHEME", "kde")
-    proc = subprocess.run(
-        [qml6, str(harness_path)],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=25,
-    )
-    combined = proc.stdout + "\n" + proc.stderr
-    rendered = []
-    for line in combined.splitlines():
-        if "RENDER_OK:" in line:
-            rendered.append(line.split("RENDER_OK:", 1)[1].strip())
-        elif "LOAD_FAIL:" in line:
-            errors.append(f"QML failed to load: {line.split('LOAD_FAIL:', 1)[1].strip()}")
-        elif "Expected token" in line or "is not a type" in line or "unavailable" in line:
+    env.setdefault("QT_QUICK_BACKEND", "software")
+    env["QT_FORCE_STDERR_LOGGING"] = "1"
+    try:
+        proc = subprocess.run(
+            [qml6, str(harness_path)], env=env, capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"Offscreen rendering failed: {exc}"]
+    if proc.returncode:
+        errors.append(f"qml6 exited with code {proc.returncode}")
+    for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+        if any(marker in line for marker in ("LOAD_FAIL:", "SAVE_FAIL:", "Expected token", "is not a type", "unavailable")):
             errors.append(f"QML error: {line.strip()}")
 
-    expected = {"sddm_login.png", "lockscreen.png", "lock_osd.png", "logout_shutdown.png", "logout_logoff.png", "splash.png"}
-    missing = sorted(expected - set(rendered))
-    if missing:
-        errors.append(f"Missing offscreen renders: {', '.join(missing)}")
-    else:
-        dest_note = f" -> {save_dir}" if out_dir is not None else ""
-        print(f"  [ok] Rendered {len(rendered)}/6 QML views offscreen with zero errors{dest_note}")
+    # Qt logging may be filtered by the desktop. Check fresh files rather than
+    # counting console messages or trusting old previews in the output folder.
+    from PIL import Image
 
-    tmp_ctx.cleanup()
+    expected = ("sddm_login.png", "lockscreen.png", "lock_osd.png",
+                "logout_shutdown.png", "logout_logoff.png", "splash.png")
+    for name in expected:
+        try:
+            with Image.open(save_dir / name, formats=["PNG"]) as preview:
+                preview.load()
+        except OSError as exc:
+            errors.append(f"Missing or invalid offscreen render {name}: {exc}")
+    if not errors:
+        if out_dir is not None:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for name in expected:
+                shutil.copyfile(save_dir / name, out_dir / name)
+        print(f"  [ok] Rendered {len(expected)}/6 QML views offscreen")
     return errors
 
 

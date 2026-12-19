@@ -20,9 +20,12 @@ Taskbar widgets (`scripts/gen_taskbar_widgets.py`) and desktop overrides (`scrip
 
 ## Verification Before Committing
 
-Run both commands locally (also enforced in `.github/workflows/ci.yml`):
+Run the same checks as GitHub Actions. CI installs Qt 6 through
+`PySide6-Essentials` and requires `qmllint`. Locally, use the Qt 6 tools
+from your distribution or set `QMLLINT` to the path of your Qt 6 executable.
 
 ```bash
+python3 -m unittest discover -s tests -v
 python3 scripts/build.py --clean
 python3 scripts/verify.py
 ```

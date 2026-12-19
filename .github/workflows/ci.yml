@@ -5,18 +5,30 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      QMLLINT: pyside6-qmllint
+      QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Install build dependencies
-        run: python3 -m pip install --upgrade pip pillow numpy
+      - name: Install Qt 6 verification tools and build dependencies
+        run: python3 -m pip install --only-binary=:all: PySide6-Essentials==6.10.2 pillow numpy
+
+      - name: Run regression tests
+        run: python3 -m unittest discover -s tests -v
 
       - name: Compile Python generators
         run: python3 -m compileall -q scripts
@@ -24,5 +36,5 @@ jobs:
       - name: Build theme artifacts
         run: python3 scripts/build.py --clean
 
-      - name: Run headless verification & runtime hygiene checks
+      - name: Verify packages and QML
         run: python3 scripts/verify.py
